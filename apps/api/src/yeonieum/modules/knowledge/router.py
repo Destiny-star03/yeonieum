@@ -1,21 +1,16 @@
-"""AI 자료 찾기 routes. Every search and summary runs under the asker's current library access.
-Questions and summaries are not kept, except a PC-worker job for at most an hour (jobs.py)."""
+"""AI 자료 찾기 routes. Every search and summary runs under the asker's current library access;
+questions, results and summaries are never stored."""
 
-import json
 from collections import OrderedDict
-from datetime import datetime
 from pathlib import Path
 from threading import Lock
-from uuid import uuid4
 
 from fastapi import Depends, HTTPException, Request
 from pydantic import Field
 
-from yeonieum.core.database import stamp, transaction
 from yeonieum.modules.access.schemas import StrictModel
 from yeonieum.modules.documents.policy import can_read
 from yeonieum.modules.knowledge.extract import SUPPORTED, Unreadable, chunks, extract_lines, mask_personal
-from yeonieum.modules.knowledge.jobs import JOB_TIMEOUT
 from yeonieum.modules.knowledge.search import (
     PII,
     clip,
@@ -113,8 +108,7 @@ def masked(summary):
     }
 
 
-def install_knowledge_routes(app, db, actor, now, store, summarizer=None, disabled_reason="", queue=None):
-    """queue (C-26) sends summaries to the team PC worker; otherwise summarizer runs here."""
+def install_knowledge_routes(app, db, actor, now, store, summarizer=None, disabled_reason=""):
     texts = FileText(store)
 
     def result(row, lines, keywords):
@@ -133,10 +127,8 @@ def install_knowledge_routes(app, db, actor, now, store, summarizer=None, disabl
             "snippets": [] if excluded or not lines else matching_lines(lines, keywords, 2),
         }
 
-    @app.get("/api/knowledge/status")
-    def status(user=Depends(actor), conn=Depends(db)):
-        if queue is not None:
-            return {"enabled": True, "mode": "worker", **queue.status(conn)}
+    @app.get("/api/knowledge/status", dependencies=[Depends(actor)])
+    def status():
         if summarizer is None:
             return {"enabled": False, "reason": disabled_reason}
         return {"enabled": True, "mode": getattr(summarizer, "mode", "local"), **summarizer.status()}
@@ -187,12 +179,6 @@ def install_knowledge_routes(app, db, actor, now, store, summarizer=None, disabl
                 "note": "이 형식은 본문을 읽지 못해 요약할 수 없습니다. 자료실에서 직접 열어 확인해 주세요.",
             }
         keywords = terms(question)
-        if queue is not None:
-            if queue.status(conn)["available"] and (
-                job := submit(conn, user, row, question, lines, keywords)
-            ):
-                return base | {"method": "queued", "job_id": job}
-            return base | {"method": "extract", **masked(extract_summary(lines, keywords, row["title"]))}
         result = (
             summarizer.summarize(question, row["title"], model_text(lines, keywords)) if summarizer else None
         )
@@ -202,43 +188,3 @@ def install_knowledge_routes(app, db, actor, now, store, summarizer=None, disabl
         user = actor(request, conn)
         readable_row(conn, user, data.document_id)
         return base | {"method": method, **result}
-
-    def submit(conn, user, row, question, lines, keywords):
-        """Record the job, then queue it. A queue failure marks it failed and returns None."""
-        job, current = str(uuid4()), now()
-        with transaction(conn):
-            queue.prune(conn)
-            conn.execute(
-                """INSERT INTO ai_jobs(id,user_id,document_id,version,question,status,created_at)
-                   VALUES (?,?,?,?,?,'queued',?)""",
-                (job, user["id"], row["id"], row["current_version"], question, stamp(current)),
-            )
-        try:
-            queue.submit(job, question, row["title"], model_text(lines, keywords))
-        except Exception:
-            with transaction(conn):
-                conn.execute("UPDATE ai_jobs SET status='failed' WHERE id=?", (job,))
-            return None
-        return job
-
-    @app.get("/api/knowledge/summary/{job_id}")
-    def summary_result(job_id: str, user=Depends(actor), conn=Depends(db)):
-        """The PC worker's summary once it arrives. A job of someone else is not found, and the
-        file must still be readable now: a result never outlives the asker's access."""
-        job = conn.execute("SELECT * FROM ai_jobs WHERE id=? AND user_id=?", (job_id, user["id"])).fetchone()
-        if not job or queue is None:
-            raise HTTPException(404, "요약 요청을 찾을 수 없습니다.")
-        row = readable_row(conn, user, job["document_id"])
-        base = {"document_id": row["id"], "version": row["current_version"]}
-        if job["status"] == "done":
-            return base | {"method": "model", **masked(json.loads(job["result"]))}
-        waited = now() - datetime.fromisoformat(job["created_at"])
-        if job["status"] == "queued" and waited < JOB_TIMEOUT:
-            return base | {"method": "queued", "job_id": job["id"]}
-        lines = texts.lines(row)
-        if not lines:
-            raise HTTPException(404, "자료 본문을 다시 읽지 못했습니다.")
-        return base | {
-            "method": "extract",
-            **masked(extract_summary(lines, terms(job["question"]), row["title"])),
-        }

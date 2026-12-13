@@ -41,18 +41,6 @@ Parameters:
     Default: ''
     AllowedPattern: '([a-f0-9]{64})?'
     Description: Checksum of deploy.sh from SHA256SUMS
-  AiJobsQueueUrl:
-    Type: String
-    Default: ''
-    AllowedPattern: '(https://sqs\.[a-z0-9-]+\.amazonaws\.com/[0-9]{12}/[A-Za-z0-9_-]{1,80})?'
-    Description: >-
-      Base output AiJobsQueueUrl for the team PC Gemma 4 worker (C-26). Leave both AI queue
-      parameters empty to run without it; the page then shows extracted sentences.
-  AiResultsQueueUrl:
-    Type: String
-    Default: ''
-    AllowedPattern: '(https://sqs\.[a-z0-9-]+\.amazonaws\.com/[0-9]{12}/[A-Za-z0-9_-]{1,80})?'
-    Description: Base output AiResultsQueueUrl, set together with AiJobsQueueUrl
   DemoObservability:
     Type: String
     Default: enabled
@@ -285,8 +273,6 @@ Resources:
                 YEONIEUM_EXTERNAL_SYNC=1
                 YEONIEUM_EVENTS_TOPIC_ARN=${EventsTopic}
                 YEONIEUM_NOTIFY_QUEUE_URL=${NotifyQueueUrl}
-                YEONIEUM_AI_JOBS_QUEUE_URL=${AiJobsQueueUrl}
-                YEONIEUM_AI_RESULTS_QUEUE_URL=${AiResultsQueueUrl}
                 CONFIG
                 aws s3 cp "$release/deploy-${InstallerSha256}.sh" "$work/deploy.sh" --region "$region" --only-show-errors
                 printf '%s  %s\n' '${InstallerSha256}' "$work/deploy.sh" | sha256sum --check --status

@@ -20,51 +20,21 @@
 
 질문에서 조사·어미와 ‘자료·있어·요약해줘’ 같은 요청 말을 뺀 낱말로 찾는다. 질문 낱말을 더 많이(제목·분류·본문 어디든) 담은 자료가 먼저다(2026-12-13 사용자 요청: 제목만 ‘학생간부 선거’인 양식이 ‘선거 일정’을 담은 회의 자료보다 앞서던 문제). 담은 낱말 수가 같으면 제목 일치가 가장 무겁고, 분류·행사·설명·폴더·단체 이름, 본문 등장 횟수 순이다. 낱말이 세 개 이상이면 두 개 이상 맞아야 결과로 본다. 낱말이 하나도 남지 않으면(예: “자료 있어?”) 자료 이름이나 주제를 함께 적어 달라고 안내한다.
 
-요약은 C-43에 따라 **학교 LLM 서버의 Gemma 4**(`yc-gemma-4-26b-a4b`, `https://llm.ycbjkim.com/v1`, OpenAI 호환 `/chat/completions`)가 한다. 팀 PC의 Ollama(`YEONIEUM_AI_PROVIDER=ollama`)도 쓸 수 있다. 자료 앞부분과 질문 낱말이 많이 나오는 부분을 합쳐 최대 7,000자를 보낸다. 구조화 출력(학교 서버는 `response_format: json_schema`, Ollama는 `format`)으로 `overview`(한두 문장), `points`(핵심 3~5개), `answer`(자료에 질문의 답이 있으면 한 문장)를 받는다. 지시문은 질문과 자료를 ‘인용된 데이터’로만 다루고 자료에 없는 사실을 더하지 말라고 한다. 모델이 없거나, 다른 요약을 처리 중이라 2초 안에 차례가 오지 않거나, 120초 안에 답하지 않거나, 형식이 맞지 않으면 **본문 발췌 요약**으로 대신한다. 이때는 제목과 같은 첫 줄을 건너뛴 첫 문단과 질문 낱말이 든 문장(중복 제외)을 보여 주고, 화면에 AI를 쓰지 못했다고 표시한다. 모델 응답이 오면 세션과 열람 권한을 다시 검사한 뒤 돌려준다.
+요약은 C-43에 따라 **학교 LLM 서버의 Gemma 4**(`yc-gemma-4-26b-a4b`, `https://llm.ycbjkim.com/v1`, OpenAI 호환 `/chat/completions`)가 한다. 같은 PC의 Ollama(`YEONIEUM_AI_PROVIDER=ollama`)도 쓸 수 있다. 자료 앞부분과 질문 낱말이 많이 나오는 부분을 합쳐 최대 7,000자를 보낸다. 구조화 출력(학교 서버는 `response_format: json_schema`, Ollama는 `format`)으로 `overview`(한두 문장), `points`(핵심 3~5개), `answer`(자료에 질문의 답이 있으면 한 문장)를 받는다. 지시문은 질문과 자료를 ‘인용된 데이터’로만 다루고 자료에 없는 사실을 더하지 말라고 한다. 모델이 없거나, 다른 요약을 처리 중이라 2초 안에 차례가 오지 않거나, 120초 안에 답하지 않거나, 형식이 맞지 않으면 **본문 발췌 요약**으로 대신한다. 이때는 제목과 같은 첫 줄을 건너뛴 첫 문단과 질문 낱말이 든 문장(중복 제외)을 보여 주고, 화면에 AI를 쓰지 못했다고 표시한다. 모델 응답이 오면 세션과 열람 권한을 다시 검사한 뒤 돌려준다.
 
 설정(학교 서버): API 키를 `local-data/secrets/ai-api-key.txt`(Git 제외)에 한 줄로 넣고 API를 다시 시작한다. 키는 채팅·Git·로그에 넣지 않는다. 다른 위치는 `YEONIEUM_AI_API_KEY_FILE`, 주소·모델은 `YEONIEUM_AI_BASE_URL`·`YEONIEUM_AI_MODEL`로 바꾼다. 키는 HTTPS로만 보내며 `http://` 주소는 거절한다. 서버 상태 확인(`/v1/models`)은 30초에 한 번만 한다. 키가 없으면 화면에 키 파일 위치를 안내하고 발췌 요약으로 동작한다. Ollama를 쓰려면 `YEONIEUM_AI_PROVIDER=ollama`와 `YEONIEUM_OLLAMA_URL`·`YEONIEUM_AI_MODEL`을 지정한다. `YEONIEUM_AI=0`이면 요약 모델을 끈다(발췌 요약만). 화면 오른쪽 ‘요약 방식’에 연결 상태가 보인다. 설치는 [프로토타입 가이드](../PROTOTYPE.md)의 ‘로컬 AI 모델’ 절을 따른다.
 
-## AWS에서: 팀 PC 작업기 (C-26, 2026-12-13 로컬 구현)
+## AWS에서
 
-> C-43(학교 LLM 서버) 이후에는 EC2가 학교 서버를 직접 부르면 되므로 이 구성은 필요 없다. 학교 서버를 AWS에서 쓸 수 없을 때의 대안으로 남겨 둔다. AWS에서 학교 서버를 쓰려면 키를 Secrets Manager에 두고 인스턴스가 `/run/secrets/ai-api-key`로 써 주어야 하며, 이 템플릿 변경은 아직 하지 않았다.
+EC2의 API가 학교 서버를 직접 부른다(C-43). 키는 Secrets Manager에 두고 인스턴스가 `/run/secrets/ai-api-key`로 써 주어야 하며, 이 템플릿 변경과 학교 서버가 AWS에서 오는 요청을 받는지는 아직 확인하지 않았다(랩 작업은 사용자 승인 후). 키 파일이 없으면 AWS에서도 발췌 요약으로 동작한다.
 
-Learner Lab은 Bedrock을 거부하고 GPU 인스턴스를 허용하지 않는다. 그래서 AWS의 API가 요약 요청을 SQS에 넣고, Gemma 4가 있는 팀 PC가 가져가 처리한다. PC는 인바운드 포트를 열지 않는다.
-
-```text
-브라우저 ─POST /api/knowledge/summary─▶ EC2 API
-   1. 열람 권한 확인, 본문 추출·개인정보 가림, ai_jobs 행 기록
-   2. ai-jobs 큐에 {job_id, 질문, 제목, 본문 최대 7,000자} 전송 → {method: queued, job_id}
-팀 PC 작업기 ─롱 폴링(나가는 연결만)─▶ ai-jobs
-   3. 127.0.0.1의 Ollama gemma4:e4b로 요약 → ai-results 큐에 결과 전송 (30초마다 상태 신호도 전송)
-EC2 API(어느 인스턴스든) ◀─ ai-results
-   4. 결과 형식 검사 후 RDS ai_jobs에 기록, 상태 신호는 ai_worker_status에 기록
-브라우저 ─GET /api/knowledge/summary/{job_id} (1.5초 간격)─▶ EC2 API
-   5. 요청한 본인인지, 자료를 지금도 열람할 수 있는지 다시 확인하고 결과를 가려서 반환
-```
-
-- **대체 동작**: PC의 상태 신호가 90초 넘게 없으면 작업을 보내지 않고 바로 발췌 요약을 보여 준다. 작업을 보낸 뒤 60초 안에 결과가 없거나, PC에서 모델이 실패했거나, 큐 전송이 실패해도 발췌 요약을 보여 준다.
-- **결과 검사**: 결과 큐의 메시지는 작업 ID·형식·길이를 검사하고, 기다리는 작업에만 한 번 반영한다(SQS 중복 전달 대비). 형식이 틀린 메시지는 버린다. 결과는 보여 줄 때 다시 가린다.
-- **큐**: base 스택의 `AiJobsQueue`(보이지 않는 시간 180초, 메시지 10분 보관, 세 번 실패하면 `AiJobsDeadLetters`)와 `AiResultsQueue`(10분 보관). compute 스택은 매개변수 `AiJobsQueueUrl`·`AiResultsQueueUrl`(기본값 빈 값)로 받는다. 비워 두면 AI 요약 없이 발췌 요약으로 동작하므로 기존 재개 명령은 그대로 쓸 수 있다.
-- **PC에서 실행** (랩 세션마다):
-  1. Ollama를 실행하고 `ollama pull gemma4:e4b`로 모델을 받는다.
-  2. 랩 ‘AWS Details’의 임시 자격 증명을 `~/.aws/credentials`에 넣는다(채팅·Git 금지).
-  3. 저장소 폴더에서 아래를 실행한다. 큐 주소는 base 스택 출력값이다.
-
-     ```powershell
-     $env:PYTHONPATH = 'apps/api/src'
-     .\.venv\Scripts\python.exe -m yeonieum.modules.knowledge.worker `
-       --jobs-queue <AiJobsQueueUrl> --results-queue <AiResultsQueueUrl> --region us-east-1
-     ```
-
-  4. 화면 오른쪽 ‘요약 방식’이 “팀 PC 작업기의 gemma4:e4b 모델이 요약합니다.”로 바뀌면 연결된 것이다. 자격 증명이 만료되면 작업기는 10초마다 다시 시도하며, 새 자격 증명을 넣으면 이어서 동작한다.
-- **데이터가 PC로 가는 범위**: 질문, 자료 제목, 개인정보를 가린 본문 최대 7,000자. 사용자 ID·계정 정보는 보내지 않는다. 지금은 가상 자료만 쓰며, 실제 학교 자료를 PC로 보내는 것은 운영 결정이 필요하다.
-- **랩 반영 순서**(사용자 승인 후): ① base 스택 업데이트(큐 3개 추가, 기존 자원 교체 없음) ② 새 코드로 릴리스 빌드·업로드 ③ compute를 새 `ReleaseId`와 두 큐 주소로 생성 또는 업데이트 ④ PC 작업기 실행 ⑤ 화면에서 요약 확인.
+2026-12-13에 만들었던 ‘팀 PC 작업기 + SQS 큐’(C-26 구현)는 학교 서버를 쓰기로 하면서 사용자 요청으로 코드·테스트·템플릿에서 모두 지웠다(커밋 fbde6b7에 남아 있다).
 
 ## 코드와 검증
 
-- API: `apps/api/src/yeonieum/modules/knowledge/`(`router.py` 경로, `search.py` 순위·발췌 요약, `extract.py` 본문 추출, `llm.py` Gemma 4, `jobs.py` SQS 작업·결과, `worker.py` PC 작업기). 경로는 `GET /api/knowledge/status`, `POST /api/knowledge/ask`, `POST /api/knowledge/summary`, `GET /api/knowledge/summary/{job_id}`.
+- API: `apps/api/src/yeonieum/modules/knowledge/`(`router.py` 경로, `search.py` 순위·발췌 요약, `extract.py` 본문 추출, `llm.py` 학교 서버·Ollama 요약). 경로는 `GET /api/knowledge/status`, `POST /api/knowledge/ask`, `POST /api/knowledge/summary`.
 - 웹: `apps/web/src/features/knowledge/KnowledgeWorkspace.tsx`.
-- K-T01(`apps/api/tests/test_knowledge.py`): 로그인 필요, 다른 단체·개인 보관·휴지통 제외, 영수증 자료 요약 제외, 읽을 수 없는 형식, 개인정보 질문 거절과 결과 가림, 모델 요약·실패 시 발췌 대체·모델 응답 뒤 권한 재검사, Gemma 요청 형식. `apps/api/tests/test_ai_queue.py`는 가짜 SQS로 API → 작업기 → 결과 큐 왕복, 본문 가림, 본인·현재 권한 확인, 시간 초과·모델 실패·전송 실패·작업기 꺼짐 시 대체, 위조·중복 결과 거절, 작업기의 잘못된 작업 무시와 자격 증명 만료 재시도를 검사한다. E2E `tests/e2e/knowledge.spec.ts`는 업로드한 가상 TXT를 찾아 요약하고 자료실에서 연다.
+- K-T01(`apps/api/tests/test_knowledge.py`): 로그인 필요, 다른 단체·개인 보관·휴지통 제외, 영수증 자료 요약 제외, 읽을 수 없는 형식, 개인정보 질문 거절과 결과 가림, 모델 요약·실패 시 발췌 대체·모델 응답 뒤 권한 재검사, 학교 서버·Ollama 요청 형식, 키 파일·HTTPS 강제와 키 비노출, 질문 낱말을 더 많이 담은 자료 우선 순위. E2E `tests/e2e/knowledge.spec.ts`는 업로드한 가상 TXT를 찾아 요약하고 자료실에서 연다.
 - 로컬 모델 확인(2026-12-13): 사용자 요청으로 이 PC(RTX 4060 Ti 8 GB)에 Ollama 0.40.22와 `gemma4:e4b`(6.6 GB, Q4_K_M)를 설치해 확인한 뒤, 학교 서버를 쓰기로 해(C-43) 프로그램과 모델을 모두 제거했다. 처음에는 Gemma 4가 기본으로 내보내는 생각(thinking) 글이 출력 한도를 다 써서 JSON이 잘렸고, 요청에 `think: false`를 넣어 해결했다. 이후 가상 안내문 요약은 약 1초, 미리보기 자료실의 HWPX 회의 자료 요약이 화면에 정상 표시됐다(첫 호출은 모델 적재로 약 80초).
 - 학교 서버 확인(2026-12-13): 사용자가 키 파일을 넣은 뒤 `/v1/models`에 `yc-gemma-4-26b-a4b`가 있음을 확인했다. 가상 안내문 요약은 약 2초였고 질문의 답(“개막 5일 전까지”)이 맞았다. 미리보기 자료실의 HWP 선거 양식 요약도 화면에 정상 표시됐다.
-- 남은 검증: Q44 20문항 기준의 요약 품질 평가, AWS(EC2 → 학교 서버) 호출과 키 비밀 배포. 실제 SQS·랩 왕복과 PostgreSQL에서의 작업 표 동작(CI의 PostgreSQL 테스트는 표 생성만 확인)도 미검증이다. Q44의 20문항 기준(18개 이상 근거 있는 정답, 허위 답변·권한 밖 노출 0)은 가상 시범 자료로 별도 평가한다.
+- 남은 검증: AWS(EC2 → 학교 서버) 호출과 키 비밀 배포, Q44의 20문항 기준(18개 이상 근거 있는 정답, 허위 답변·권한 밖 노출 0)의 가상 시범 자료 평가.

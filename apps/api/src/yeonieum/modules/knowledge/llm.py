@@ -1,5 +1,5 @@
 """Gemma 4 summaries. The school LLM server (OpenAI-compatible, C-43) is the default; a local
-Ollama remains for the team PC worker of C-26."""
+Ollama can be chosen with YEONIEUM_AI_PROVIDER=ollama."""
 
 import json
 import os

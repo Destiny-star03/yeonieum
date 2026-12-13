@@ -10,18 +10,3 @@ CREATE TABLE IF NOT EXISTS knowledge_approvals (
  FOREIGN KEY(document_id,version) REFERENCES document_versions(document_id,version)
 );
 """
-
-# C-26 / C-42: summary jobs for the team PC worker. Rows are short-lived (pruned after an hour);
-# the question has already been checked for personal identifiers.
-JOB_SCHEMA = """
-CREATE TABLE IF NOT EXISTS ai_jobs (
- id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
- document_id TEXT NOT NULL REFERENCES documents(id), version INTEGER NOT NULL,
- question TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('queued','done','failed')),
- result TEXT, created_at TEXT NOT NULL, finished_at TEXT
-);
-CREATE INDEX IF NOT EXISTS ai_jobs_created ON ai_jobs(created_at);
-CREATE TABLE IF NOT EXISTS ai_worker_status (
- id TEXT PRIMARY KEY, model TEXT NOT NULL, ready INTEGER NOT NULL, seen_at TEXT NOT NULL
-);
-"""

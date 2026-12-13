@@ -27,7 +27,6 @@ from yeonieum.modules.calendar.router import install_calendar_routes
 from yeonieum.modules.documents.router import install_document_routes
 from yeonieum.modules.documents.storage import FileStore
 from yeonieum.modules.handovers.router import install_handover_routes
-from yeonieum.modules.knowledge.jobs import SummaryQueue
 from yeonieum.modules.knowledge.llm import GemmaSummarizer, SchoolLlmSummarizer, Unconfigured
 from yeonieum.modules.knowledge.router import install_knowledge_routes
 from yeonieum.modules.notifications.router import install_notification_routes
@@ -44,10 +43,9 @@ def create_app(
     external_fetcher=None,
     event_clients=None,
     ai_client=None,
-    ai_queue_clients=None,
 ):
-    """event_clients=(sns, topic_arn, sqs, queue_url) and ai_queue_clients=(sqs, jobs_url,
-    results_url) let tests drive workers by hand; ai_client replaces the local Gemma 4 summarizer."""
+    """event_clients=(sns, topic_arn, sqs, queue_url) lets tests drive workers by hand; ai_client
+    replaces the school LLM summarizer."""
     origins = ORIGINS | {f"http://localhost:{web_port()}", f"http://127.0.0.1:{web_port()}"}
     allowed_hosts = ["localhost", "127.0.0.1", "testserver"]
     mode = os.environ.get("YEONIEUM_MODE", "local-demo")
@@ -122,25 +120,6 @@ def create_app(
         queue_url=queue_url,
         workers=event_clients is None,
     )
-    ai_queue = None
-    if ai_queue_clients is not None:
-        ai_sqs, jobs_url, results_url = ai_queue_clients
-        ai_queue = SummaryQueue(
-            database, connect, transaction, now, ai_sqs, jobs_url, results_url, workers=False
-        )
-    elif os.environ.get("YEONIEUM_AI_JOBS_QUEUE_URL") or os.environ.get("YEONIEUM_AI_RESULTS_QUEUE_URL"):
-        jobs_url = os.environ.get("YEONIEUM_AI_JOBS_QUEUE_URL")
-        results_url = os.environ.get("YEONIEUM_AI_RESULTS_QUEUE_URL")
-        region = os.environ.get("AWS_REGION")
-        if not (jobs_url and results_url and region):
-            raise RuntimeError(
-                "Set AWS_REGION, YEONIEUM_AI_JOBS_QUEUE_URL and YEONIEUM_AI_RESULTS_QUEUE_URL."
-            )
-        # C-26: summaries go to the team PC worker. Long polling waits 20 seconds.
-        ai_sqs = boto3.session.Session(region_name=region).client(
-            "sqs", config=Config(connect_timeout=3, read_timeout=30, retries={"total_max_attempts": 3})
-        )
-        ai_queue = SummaryQueue(database, connect, transaction, now, ai_sqs, jobs_url, results_url)
     if ai_client is not None:
         summarizer, ai_reason = ai_client, ""
     elif os.environ.get("YEONIEUM_AI", "1") == "0":
@@ -182,15 +161,11 @@ def create_app(
             conn.close()
         outbox.prune()
         outbox.start()
-        if ai_queue:
-            ai_queue.start()
         task = asyncio.create_task(external.run()) if external.enabled else None
         try:
             yield
         finally:
             outbox.stop()
-            if ai_queue:
-                ai_queue.stop()
             if task:
                 task.cancel()
                 with suppress(asyncio.CancelledError):
@@ -205,7 +180,6 @@ def create_app(
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
     app.state.outbox = outbox
-    app.state.ai_queue = ai_queue
 
     if sandbox:
 
@@ -230,8 +204,8 @@ def create_app(
     db, actor = install_routes(app, database, now, sandbox=sandbox)
     document_store = FileStore(document_root, s3_client, bucket, "documents")
     install_document_routes(app, db, actor, now, document_store, outbox)
-    # C-42 everywhere; on AWS the summary itself comes from the team PC worker (C-26).
-    install_knowledge_routes(app, db, actor, now, document_store, summarizer, ai_reason, ai_queue)
+    # C-42 everywhere. The summary model is the school LLM server (C-43).
+    install_knowledge_routes(app, db, actor, now, document_store, summarizer, ai_reason)
     install_budget_routes(app, db, actor, now, FileStore(evidence_root, s3_client, bucket, "evidence"))
     install_handover_routes(app, db, actor, now)
     install_calendar_routes(app, db, actor, now)

@@ -25,8 +25,7 @@ type Found = {
 type Summary = {
   document_id: string;
   version: number;
-  method: "model" | "extract" | "none" | "queued";
-  job_id?: string;
+  method: "model" | "extract" | "none";
   overview?: string;
   points?: string[];
   answer?: string;
@@ -43,7 +42,7 @@ type Turn = {
 };
 type Status = {
   enabled: boolean;
-  mode?: "local" | "worker" | "api";
+  mode?: "local" | "api";
   available?: boolean;
   ready?: boolean;
   model?: string;
@@ -170,7 +169,7 @@ export default function KnowledgeWorkspace({
         .then((value) => alive && setStatus(value))
         .catch(() => alive && setStatus(null));
     void refresh();
-    // The PC worker can join or leave while the page is open.
+    // The school LLM server can go down or come back while the page is open.
     const timer = window.setInterval(refresh, 30000);
     return () => {
       alive = false;
@@ -218,22 +217,10 @@ export default function KnowledgeWorkspace({
     }));
     let state: SummaryState;
     try {
-      let reply = await api<Summary>("/knowledge/summary", {
+      state = await api<Summary>("/knowledge/summary", {
         document_id: id,
         question: text,
       });
-      // On AWS the team PC's Gemma 4 answers through a queue; the server
-      // falls back to extracted sentences after a minute, so this ends.
-      for (let tries = 0; reply.method === "queued" && tries < 60; tries++) {
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-        reply = await api<Summary>(
-          `/knowledge/summary/${encodeURIComponent(reply.job_id ?? "")}`,
-        );
-      }
-      state =
-        reply.method === "queued"
-          ? { error: "요약이 너무 오래 걸립니다. 다시 요약해 주세요." }
-          : reply;
     } catch (error) {
       state = { error: (error as Error).message };
     }
@@ -498,17 +485,11 @@ export default function KnowledgeWorkspace({
                       : status.available
                         ? `학교 LLM 서버에 ${status.model} 모델이 없습니다.`
                         : "학교 LLM 서버에 연결하지 못했습니다. 키와 서버 상태를 확인해 주세요."
-                    : status.mode === "worker"
-                      ? status.available && status.ready
-                        ? `팀 PC 작업기의 ${status.model} 모델이 요약합니다.`
-                        : status.available
-                          ? `팀 PC 작업기는 연결됐지만 ${status.model} 모델이 준비되지 않았습니다.`
-                          : "팀 PC 작업기가 연결되어 있지 않습니다."
-                      : status.ready
-                        ? `이 PC의 ${status.model} 모델이 요약합니다.`
-                        : status.available
-                          ? `Ollama에 ${status.model} 모델이 없습니다. ollama pull ${status.model}로 받아 주세요.`
-                          : "Ollama가 실행 중이 아닙니다."}
+                    : status.ready
+                      ? `이 PC의 ${status.model} 모델이 요약합니다.`
+                      : status.available
+                        ? `Ollama에 ${status.model} 모델이 없습니다. ollama pull ${status.model}로 받아 주세요.`
+                        : "Ollama가 실행 중이 아닙니다."}
             </p>
             <p>
               AI를 쓸 수 없을 때는 자료 본문에서 질문과 관련된 문장을 골라 보여

@@ -531,32 +531,6 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
 
-  # C-26 / C-42: summary jobs for the team PC's Gemma 4. The PC long-polls ai-jobs with the
-  # lab credentials and answers on ai-results; it opens no inbound port. A job is useless
-  # after the web page has fallen back (60 s), so messages expire after ten minutes.
-  AiJobsDeadLetters:
-    Type: AWS::SQS::Queue
-    Properties:
-      MessageRetentionPeriod: 86400
-      SqsManagedSseEnabled: true
-  AiJobsQueue:
-    Type: AWS::SQS::Queue
-    Properties:
-      VisibilityTimeout: 180
-      MessageRetentionPeriod: 600
-      ReceiveMessageWaitTimeSeconds: 20
-      SqsManagedSseEnabled: true
-      RedrivePolicy:
-        deadLetterTargetArn: {Fn::GetAtt: [AiJobsDeadLetters, Arn]}
-        maxReceiveCount: 3
-  AiResultsQueue:
-    Type: AWS::SQS::Queue
-    Properties:
-      VisibilityTimeout: 60
-      MessageRetentionPeriod: 600
-      ReceiveMessageWaitTimeSeconds: 20
-      SqsManagedSseEnabled: true
-
   # ------------------------------------------------------------ public entry
   # The API (and therefore its HTTPS URL) lives here so the address survives
   # compute stack deletion. Routes, VPC link and the $default stage are in compute.
@@ -633,14 +607,6 @@ Outputs:
   ActivityQueueArn:
     Value: {Fn::GetAtt: [ActivityQueue, Arn]}
     Export: {Name: {Fn::Sub: '${AWS::StackName}-ActivityQueueArn'}}
-  AiJobsQueueUrl:
-    Description: Pass to the team PC worker as --jobs-queue.
-    Value: {Ref: AiJobsQueue}
-    Export: {Name: {Fn::Sub: '${AWS::StackName}-AiJobsQueueUrl'}}
-  AiResultsQueueUrl:
-    Description: Pass to the team PC worker as --results-queue.
-    Value: {Ref: AiResultsQueue}
-    Export: {Name: {Fn::Sub: '${AWS::StackName}-AiResultsQueueUrl'}}
   HttpApiId:
     Value: {Ref: HttpApi}
     Export: {Name: {Fn::Sub: '${AWS::StackName}-HttpApiId'}}
