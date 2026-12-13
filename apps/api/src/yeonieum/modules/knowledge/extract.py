@@ -1,4 +1,4 @@
-"""Bounded plain-text extraction of library files for AI templates. Never runs document content."""
+"""Bounded plain-text extraction of library files for AI search. Never runs document content."""
 
 import re
 import struct
@@ -48,7 +48,7 @@ EXTRACTION_ERRORS = (
 
 
 class Unreadable(ValueError):
-    """The file has no extractable text for drafting."""
+    """The file has no extractable text."""
 
 
 def _entry(archive, name):
@@ -185,7 +185,7 @@ def _hwp(path):
             header = stream.read(40)
         flags = int.from_bytes(header[36:40], "little")
         if not header.startswith(b"HWP Document File") or flags & 0b110:
-            raise Unreadable("암호가 걸렸거나 배포용으로 저장된 한글 문서는 학습할 수 없습니다.")
+            raise Unreadable("암호가 걸렸거나 배포용으로 저장된 한글 문서는 읽을 수 없습니다.")
         sections = sorted(
             (
                 e
@@ -223,7 +223,7 @@ def extract_lines(path, filename):
     """[(kind, text)] where kind is heading, para or row. Raises Unreadable."""
     suffix = Path(filename).suffix.lower()
     if suffix not in READERS:
-        raise Unreadable("PDF·한글(HWP/HWPX)·Word·PowerPoint·텍스트 파일만 양식으로 학습할 수 있습니다.")
+        raise Unreadable("PDF·한글(HWP/HWPX)·Word·PowerPoint·텍스트 파일만 내용을 읽을 수 있습니다.")
     try:
         raw = READERS[suffix](Path(path))
     except Unreadable:
@@ -242,13 +242,8 @@ def extract_lines(path, filename):
         if total > MAX_TEXT:
             break
     if sum(len(text) for _, text in lines) < 20:
-        raise Unreadable("문서에서 읽을 수 있는 글자가 거의 없습니다. 스캔 이미지 문서는 학습할 수 없습니다.")
+        raise Unreadable("문서에서 읽을 수 있는 글자가 거의 없습니다. 스캔 이미지 문서는 읽을 수 없습니다.")
     return lines
-
-
-def personal_findings(lines):
-    text = "\n".join(text for _, text in lines)
-    return [label for label, pattern in PERSONAL.items() if pattern.search(text)]
 
 
 MASKS = {
@@ -267,10 +262,6 @@ def mask_personal(lines):
             text = pattern.sub(MASKS[label], text)
         masked.append((kind, text))
     return masked
-
-
-def outline(lines, limit=60):
-    return [text.lstrip("# ").strip() for kind, text in lines if kind == "heading"][:limit]
 
 
 def chunks(lines, size=CHUNK_SIZE):

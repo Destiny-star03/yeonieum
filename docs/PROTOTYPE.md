@@ -64,15 +64,15 @@ npm.cmd run dev --prefix apps/web
 
 최초 실행은 `local-data/prototype.sqlite3`에 가상 단체·학과·학년·반·계정·역할을 만든다. 재시작은 기존 기록을 보존하며 자동 초기화하지 않는다. 별도 가상 DB가 필요하면 실행 전 `YEONIEUM_DB_PATH`로 새 경로를 지정한다. 실제 학교 개인정보·자료를 입력하지 않는다. 기본 SQLite 파일과 브라우저 검사 산출물은 Git 제외다.
 
-자료실과 함께 **AI 자료 안내**를 시연할 수 있다. 승인한 일반 공유 TXT 발췌를 검색하고, 답을 고르는 모델은 아래 ‘AI 문서 작성’과 같은 Ollama Gemma 4이며, 가상 질문은 환경 변수로 켤 수 있다. [로컬 AI 자료 안내](design/KNOWLEDGE.md)
+자료실과 함께 **AI 자료 찾기**를 시연할 수 있다. 질문하면 지금 열람할 수 있는 자료실 파일 중 관련 자료가 있는지 알려 주고, 가장 관련 있는 자료의 내용을 요약한다. 요약은 아래 ‘로컬 AI 모델’의 Ollama Gemma 4가 하고, 없으면 본문에서 관련 문장을 골라 보여 준다. [AI 자료 찾기](design/KNOWLEDGE.md)
 
 ### 한글 파일 미리보기 (선택)
 
-HWP/HWPX를 모든 쪽 그대로 보려면 `local-data/tooling/hwp-cli-1.3.1/hwp.exe`가 있어야 한다. Git에 포함되지 않으므로 다른 작업 폴더(워크트리)에서는 파일을 복사하거나 API 시작 전에 `YEONIEUM_HWP_RENDERER`로 기존 위치를 가리킨다(예: `$env:YEONIEUM_HWP_RENDERER = 'D:\Tak\yeonieum\local-data	ooling\hwp-cli-1.3.1\hwp.exe'`). 없으면 파일에 들어 있는 첫 장 표지 그림만 보인다.
+HWP/HWPX를 모든 쪽 그대로 보려면 `local-data/tooling/hwp-cli-1.3.1/hwp.exe`가 있어야 한다. Git에 포함되지 않으므로 다른 작업 폴더(워크트리)에서는 파일을 복사하거나 API 시작 전에 `YEONIEUM_HWP_RENDERER`로 기존 위치를 가리킨다(예: `$env:YEONIEUM_HWP_RENDERER = 'D:\Tak\yeonieum\local-data\tooling\hwp-cli-1.3.1\hwp.exe'`). 없으면 파일에 들어 있는 첫 장 표지 그림만 보인다.
 
-### AI 문서 작성 (선택)
+### 로컬 AI 모델 (선택)
 
-사이드바 ‘AI 문서 작성’은 같은 PC의 Ollama를 사용한다. [Ollama](https://ollama.com)를 설치한 뒤 `ollama pull gemma4:e4b`로 모델을 받는다(약 10 GB). API는 `http://127.0.0.1:11434`의 `gemma4:e4b`를 기본으로 쓰고, `YEONIEUM_OLLAMA_URL`·`YEONIEUM_AI_MODEL`로 바꿀 수 있다(예: `gemma4:12b`). `YEONIEUM_AI=0`이면 끈다. Ollama가 없어도 앱은 실행되며 화면에 설치 안내가 표시된다. 양식 학습은 담당 선생님이 자료실 ‘담당 범위’를 켠 단체의 자료에서 한다.
+사이드바 ‘AI 자료 찾기’의 요약은 학교 LLM 서버(`https://llm.ycbjkim.com/v1`, 모델 `yc-gemma-4-26b-a4b`)를 쓴다(C-43). 실습 조교에게 받은 API 키를 `local-data/secrets/ai-api-key.txt`에 한 줄로 넣고 API를 다시 시작한다(이 폴더는 Git 제외, 키를 채팅·커밋에 넣지 않는다). 같은 PC의 Ollama를 쓰려면 `YEONIEUM_AI_PROVIDER=ollama`를 지정한다. `YEONIEUM_AI=0`이면 끈다. 키나 서버가 없어도 앱은 실행되며, 화면 오른쪽 ‘요약 방식’에 연결 상태가 표시되고 요약은 본문 문장 발췌로 대신한다. ‘AI 문서 작성’ 메뉴는 2026-12-13 사용자 결정으로 뺐다(C-42).
 
 ## 가상 계정
 

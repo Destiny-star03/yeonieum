@@ -3,7 +3,6 @@ import type { NotificationTarget } from "../notifications/NotificationBell";
 import DocumentLibrary from "../documents/DocumentLibrary";
 import BudgetWorkspace from "../budgets/BudgetWorkspace";
 import HandoverWorkspace from "../handovers/HandoverWorkspace";
-import AiDraftWorkspace from "../ai-drafts/AiDraftWorkspace";
 import KnowledgeWorkspace from "../knowledge/KnowledgeWorkspace";
 import {
   formatDate as date,
@@ -83,7 +82,6 @@ const labels: Record<string, string> = {
 export default function Portal() {
   const [direct, setDirect] = useState(false);
   const [sandbox, setSandbox] = useState<boolean | null>(null);
-  const [showKnowledge, setShowKnowledge] = useState(false);
   const [user, setUser] = useState<Person | null>(null),
     [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [loading, setLoading] = useState(true),
@@ -176,7 +174,6 @@ export default function Portal() {
         );
         if (alive) {
           setSandbox(config.mode === "sandbox");
-          setShowKnowledge(config.mode === "local-demo" && !config.database);
         }
         const value = await api<Person>("/me");
         const work =
@@ -523,7 +520,6 @@ export default function Portal() {
       user={user}
       tab={tab}
       canAudit={canAudit}
-      showKnowledge={showKnowledge}
       sectionNavigationRef={setSectionNavigation}
       onNavigate={navigate}
       onActivity={() => void activity()}
@@ -542,26 +538,22 @@ export default function Portal() {
                   ? `${user.name}${user.name.endsWith("선생님") ? "" : "님"}, 환영합니다.`
                   : tab === "roles"
                     ? "조직과 담당자 관리"
-                    : tab === "drafting"
-                      ? "AI 문서 작성"
-                      : tab === "budgets"
-                        ? "예산과 정산"
-                        : tab === "handovers"
-                          ? "인수인계"
-                          : "업무의 흐름을 기록합니다"}
+                    : tab === "budgets"
+                      ? "예산과 정산"
+                      : tab === "handovers"
+                        ? "인수인계"
+                        : "업무의 흐름을 기록합니다"}
               </h1>
               <p className="muted">
                 {tab === "overview"
                   ? "오늘의 일정을 확인하고, 단체 자료와 인수인계 기록을 찾아보세요."
                   : tab === "roles"
                     ? "직책과 담당 범위, 임기를 함께 확인하고 권한을 부여합니다."
-                    : tab === "drafting"
-                      ? "학습된 양식을 참고해 입력한 내용으로 문서 초안을 만듭니다."
-                      : tab === "budgets"
-                        ? "단체별 연간 예산과 실제 지출·검토·정산을 확인합니다."
-                        : tab === "handovers"
-                          ? "자료와 업무를 다음 담당자에게 전달하고 인수 확인을 남깁니다."
-                          : "역할 변경의 주체와 시각을 확인하세요."}
+                    : tab === "budgets"
+                      ? "단체별 연간 예산과 실제 지출·검토·정산을 확인합니다."
+                      : tab === "handovers"
+                        ? "자료와 업무를 다음 담당자에게 전달하고 인수 확인을 남깁니다."
+                        : "역할 변경의 주체와 시각을 확인하세요."}
               </p>
             </div>
             <div className="date-label">
@@ -590,14 +582,15 @@ export default function Portal() {
             }
           />
         )}
-        {tab === "drafting" && (
-          <AiDraftWorkspace isAdmin={Boolean(user.is_admin)} />
-        )}
         {tab === "budgets" && <BudgetWorkspace user={user} />}
-        {tab === "knowledge" && showKnowledge && (
+        {tab === "knowledge" && (
           <KnowledgeWorkspace
             key={user.id}
             onOpenLibrary={() => navigate("documents")}
+            onOpenDocument={(id) => {
+              navigate("documents");
+              setNotification({ kind: "document", id });
+            }}
           />
         )}
         {tab === "handovers" && <HandoverWorkspace user={user} />}

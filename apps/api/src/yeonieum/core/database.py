@@ -13,6 +13,7 @@ from yeonieum.modules.budgets.schema import SCHEMA as BUDGET_SCHEMA
 from yeonieum.modules.calendar.schema import SCHEMA as CALENDAR_SCHEMA
 from yeonieum.modules.documents.schema import SCHEMA as DOCUMENT_SCHEMA
 from yeonieum.modules.handovers.schema import SCHEMA as HANDOVER_SCHEMA
+from yeonieum.modules.knowledge.schema import JOB_SCHEMA as AI_JOB_SCHEMA
 from yeonieum.modules.knowledge.schema import SCHEMA as KNOWLEDGE_SCHEMA
 from yeonieum.modules.notifications.schema import SCHEMA as NOTIFICATION_SCHEMA
 
@@ -78,6 +79,7 @@ APP_SCHEMA = (
     + OUTBOX_SCHEMA
     + AI_DRAFT_SCHEMA
     + KNOWLEDGE_SCHEMA
+    + AI_JOB_SCHEMA
 )
 EXPENSE_REQUEST_INDEX = (
     "CREATE UNIQUE INDEX IF NOT EXISTS expense_request_once "

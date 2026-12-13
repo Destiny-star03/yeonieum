@@ -1,7 +1,6 @@
 type Name =
   | "overview"
   | "documents"
-  | "drafting"
   | "knowledge"
   | "budgets"
   | "handovers"
@@ -18,8 +17,6 @@ const paths: Record<Name, string> = {
     "M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M8 12h8 M8 16h5",
   knowledge:
     "M20 13a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h7 M14 6l3-1 1-3 1 3 3 1-3 1-1 3-1-3z M7 10h5 M16 12h2",
-  drafting:
-    "M12 3l1.6 3.9L17.5 8.5l-3.9 1.6L12 14l-1.6-3.9L6.5 8.5l3.9-1.6z M18 14l.9 2.1 2.1.9-2.1.9L18 20l-.9-2.1-2.1-.9 2.1-.9z M4 20h8",
   budgets:
     "M4 5h16v15H4z M4 9h16 M8 3v4 M16 3v4 M8 13h2 M14 13h2 M8 17h2 M14 17h2",
   handovers: "M4 7h15 M15 3l4 4-4 4 M20 17H5 M9 13l-4 4 4 4",

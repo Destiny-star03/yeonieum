@@ -1,4 +1,4 @@
-"""Additive AI drafting tables. Templates point at a document version; drafts belong to one user."""
+"""Paused AI drafting tables (2026-12-13). Kept so existing templates and drafts are not lost."""
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ai_templates (

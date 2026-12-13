@@ -11,7 +11,6 @@ type Props = {
   user: Person;
   tab: string;
   canAudit: boolean;
-  showKnowledge: boolean;
   sectionNavigationRef: Ref<HTMLDivElement>;
   onNavigate: (tab: string) => void;
   onActivity: () => void;
@@ -25,8 +24,7 @@ const groups = [
     label: "기록과 업무",
     items: [
       { id: "documents", label: "자료실" },
-      { id: "drafting", label: "AI 문서 작성" },
-      { id: "knowledge", label: "AI 자료 안내" },
+      { id: "knowledge", label: "AI 자료 찾기" },
       { id: "budgets", label: "예산 · 정산" },
       { id: "handovers", label: "인수인계" },
     ],
@@ -44,7 +42,6 @@ export default function WorkspaceShell({
   user,
   tab,
   canAudit,
-  showKnowledge,
   sectionNavigationRef,
   onNavigate,
   onActivity,
@@ -135,38 +132,36 @@ export default function WorkspaceShell({
           {groups.map((group) => (
             <div className="workspace-nav-group" key={group.label}>
               <p className="workspace-nav-label">{group.label}</p>
-              {group.items
-                .filter((item) => item.id !== "knowledge" || showKnowledge)
-                .map((item) => (
-                  <Fragment key={item.id}>
-                    <button
-                      aria-label={item.label}
-                      aria-current={tab === item.id ? "page" : undefined}
-                      className={tab === item.id ? "active" : ""}
-                      disabled={item.id === "activity" && !canAudit}
-                      title={item.label}
-                      onClick={() =>
-                        item.id === "activity"
-                          ? onActivity()
-                          : onNavigate(item.id)
-                      }
-                    >
-                      <WorkspaceIcon name={item.id} />
-                      <span className="workspace-nav-text">{item.label}</span>
-                      {item.id === "roles" && (
-                        <small className="workspace-nav-count">
-                          {workspace.users.length}
-                        </small>
-                      )}
-                    </button>
-                    {item.id === "documents" && isLibrary && (
-                      <div
-                        ref={sectionNavigationRef}
-                        className="workspace-section-navigation"
-                      />
+              {group.items.map((item) => (
+                <Fragment key={item.id}>
+                  <button
+                    aria-label={item.label}
+                    aria-current={tab === item.id ? "page" : undefined}
+                    className={tab === item.id ? "active" : ""}
+                    disabled={item.id === "activity" && !canAudit}
+                    title={item.label}
+                    onClick={() =>
+                      item.id === "activity"
+                        ? onActivity()
+                        : onNavigate(item.id)
+                    }
+                  >
+                    <WorkspaceIcon name={item.id} />
+                    <span className="workspace-nav-text">{item.label}</span>
+                    {item.id === "roles" && (
+                      <small className="workspace-nav-count">
+                        {workspace.users.length}
+                      </small>
                     )}
-                  </Fragment>
-                ))}
+                  </button>
+                  {item.id === "documents" && isLibrary && (
+                    <div
+                      ref={sectionNavigationRef}
+                      className="workspace-section-navigation"
+                    />
+                  )}
+                </Fragment>
+              ))}
             </div>
           ))}
         </nav>

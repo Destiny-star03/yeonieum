@@ -20,9 +20,6 @@ from yeonieum.core.local import web_port
 from yeonieum.core.outbox import Outbox
 from yeonieum.core.postgres import configured_postgres
 from yeonieum.modules.access.router import install_routes
-from yeonieum.modules.ai_drafts.llm import OllamaClient
-from yeonieum.modules.ai_drafts.router import install_ai_draft_routes
-from yeonieum.modules.ai_drafts.service import DraftWorker
 from yeonieum.modules.budgets.router import install_budget_routes
 from yeonieum.modules.calendar.dynamo_cache import DynamoCalendarCache
 from yeonieum.modules.calendar.external_calendar import ExternalCalendar, install_external_routes
@@ -30,7 +27,8 @@ from yeonieum.modules.calendar.router import install_calendar_routes
 from yeonieum.modules.documents.router import install_document_routes
 from yeonieum.modules.documents.storage import FileStore
 from yeonieum.modules.handovers.router import install_handover_routes
-from yeonieum.modules.knowledge.answer import GemmaSelector
+from yeonieum.modules.knowledge.jobs import SummaryQueue
+from yeonieum.modules.knowledge.llm import GemmaSummarizer, SchoolLlmSummarizer, Unconfigured
 from yeonieum.modules.knowledge.router import install_knowledge_routes
 from yeonieum.modules.notifications.router import install_notification_routes
 from yeonieum.modules.notifications.service import DOCUMENT_EVENT, handle_document_event
@@ -46,8 +44,10 @@ def create_app(
     external_fetcher=None,
     event_clients=None,
     ai_client=None,
+    ai_queue_clients=None,
 ):
-    """event_clients=(sns, topic_arn, sqs, queue_url) and ai_client let tests drive workers by hand."""
+    """event_clients=(sns, topic_arn, sqs, queue_url) and ai_queue_clients=(sqs, jobs_url,
+    results_url) let tests drive workers by hand; ai_client replaces the local Gemma 4 summarizer."""
     origins = ORIGINS | {f"http://localhost:{web_port()}", f"http://127.0.0.1:{web_port()}"}
     allowed_hosts = ["localhost", "127.0.0.1", "testserver"]
     mode = os.environ.get("YEONIEUM_MODE", "local-demo")
@@ -122,16 +122,43 @@ def create_app(
         queue_url=queue_url,
         workers=event_clients is None,
     )
+    ai_queue = None
+    if ai_queue_clients is not None:
+        ai_sqs, jobs_url, results_url = ai_queue_clients
+        ai_queue = SummaryQueue(
+            database, connect, transaction, now, ai_sqs, jobs_url, results_url, workers=False
+        )
+    elif os.environ.get("YEONIEUM_AI_JOBS_QUEUE_URL") or os.environ.get("YEONIEUM_AI_RESULTS_QUEUE_URL"):
+        jobs_url = os.environ.get("YEONIEUM_AI_JOBS_QUEUE_URL")
+        results_url = os.environ.get("YEONIEUM_AI_RESULTS_QUEUE_URL")
+        region = os.environ.get("AWS_REGION")
+        if not (jobs_url and results_url and region):
+            raise RuntimeError(
+                "Set AWS_REGION, YEONIEUM_AI_JOBS_QUEUE_URL and YEONIEUM_AI_RESULTS_QUEUE_URL."
+            )
+        # C-26: summaries go to the team PC worker. Long polling waits 20 seconds.
+        ai_sqs = boto3.session.Session(region_name=region).client(
+            "sqs", config=Config(connect_timeout=3, read_timeout=30, retries={"total_max_attempts": 3})
+        )
+        ai_queue = SummaryQueue(database, connect, transaction, now, ai_sqs, jobs_url, results_url)
     if ai_client is not None:
-        ai_backend, ai_reason = ai_client, ""
-    elif sandbox:
-        # EC2 has no GPU; the PC worker joins through SQS later (C-26).
-        ai_backend, ai_reason = None, "AWS 배포에서는 PC의 AI 작업기(SQS) 연결 후 사용할 수 있습니다."
+        summarizer, ai_reason = ai_client, ""
     elif os.environ.get("YEONIEUM_AI", "1") == "0":
-        ai_backend, ai_reason = None, "AI 작성이 꺼져 있습니다(YEONIEUM_AI=0)."
+        summarizer, ai_reason = None, "AI 요약이 꺼져 있습니다(YEONIEUM_AI=0)."
+    elif os.environ.get("YEONIEUM_AI_PROVIDER") == "ollama":
+        summarizer, ai_reason = GemmaSummarizer(), ""
     else:
-        ai_backend, ai_reason = OllamaClient(), ""
-    drafts = DraftWorker(database, connect, transaction, now, ai_backend)
+        # C-43: the school LLM server. The key file stays out of Git; on AWS the instance
+        # writes it from Secrets Manager like the database password.
+        key_file = (
+            Path("/run/secrets/ai-api-key")
+            if sandbox
+            else Path(__file__).resolve().parents[4] / "local-data" / "secrets" / "ai-api-key.txt"
+        )
+        try:
+            summarizer, ai_reason = SchoolLlmSummarizer.from_env(key_file), ""
+        except Unconfigured as error:
+            summarizer, ai_reason = None, str(error)
     external = ExternalCalendar(
         database,
         now,
@@ -155,15 +182,15 @@ def create_app(
             conn.close()
         outbox.prune()
         outbox.start()
-        drafts.recover()
-        if ai_client is None:
-            drafts.start()
+        if ai_queue:
+            ai_queue.start()
         task = asyncio.create_task(external.run()) if external.enabled else None
         try:
             yield
         finally:
             outbox.stop()
-            drafts.stop()
+            if ai_queue:
+                ai_queue.stop()
             if task:
                 task.cancel()
                 with suppress(asyncio.CancelledError):
@@ -178,7 +205,7 @@ def create_app(
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
     app.state.outbox = outbox
-    app.state.ai_drafts = drafts
+    app.state.ai_queue = ai_queue
 
     if sandbox:
 
@@ -203,23 +230,11 @@ def create_app(
     db, actor = install_routes(app, database, now, sandbox=sandbox)
     document_store = FileStore(document_root, s3_client, bucket, "documents")
     install_document_routes(app, db, actor, now, document_store, outbox)
-    if not sandbox and postgres is None:
-        install_knowledge_routes(
-            app,
-            db,
-            actor,
-            now,
-            document_store,
-            # C-26: one local model for every AI feature. YEONIEUM_AI=0 turns both off.
-            selector=GemmaSelector(ai_backend.base_url, ai_backend.model)
-            if isinstance(ai_backend, OllamaClient)
-            else None,
-            include_demo=os.environ.get("YEONIEUM_KNOWLEDGE_SAMPLE") == "1",
-        )
+    # C-42 everywhere; on AWS the summary itself comes from the team PC worker (C-26).
+    install_knowledge_routes(app, db, actor, now, document_store, summarizer, ai_reason, ai_queue)
     install_budget_routes(app, db, actor, now, FileStore(evidence_root, s3_client, bucket, "evidence"))
     install_handover_routes(app, db, actor, now)
     install_calendar_routes(app, db, actor, now)
     install_notification_routes(app, db, actor, now)
     install_external_routes(app, db, actor, now, external)
-    install_ai_draft_routes(app, db, actor, now, document_store, drafts, ai_backend, ai_reason)
     return app

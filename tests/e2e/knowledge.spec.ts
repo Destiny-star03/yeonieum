@@ -1,18 +1,21 @@
 import { createHash } from "node:crypto";
 import { expect, login, test } from "../../apps/web/tests/browser-fixtures";
 
-test("AI 자료 안내가 승인된 원문과 현재 자료 버전을 보여 준다", async ({
+test("AI 자료 찾기가 자료가 있는지 알려 주고 내용을 요약한다", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 850 });
-  // C-26: the teacher in charge approves AI knowledge; the teacher manages every organization.
-  await login(page, "staff-demo");
+  await login(page, "student-chair");
   const origin = new URL(page.url()).origin;
   const headers = { Origin: origin };
   const title = "가상 봉사활동 참가 안내";
-  const excerpt =
-    "가상 봉사활동 참가 신청서는 행사 5일 전까지 담당자에게 제출합니다.";
-  const content = Buffer.from(excerpt);
+  const content = Buffer.from(
+    [
+      "가상 봉사활동 참가 안내",
+      "가상 봉사활동 참가 신청서는 행사 5일 전까지 학생회실에 제출합니다.",
+      "봉사 시간은 활동을 마친 다음 주에 일괄 인정합니다.",
+    ].join("\n"),
+  );
   const prepared = await page.request.post("/api/documents/uploads", {
     headers,
     data: {
@@ -35,43 +38,41 @@ test("AI 자료 안내가 승인된 원문과 현재 자료 버전을 보여 준
   );
   expect(stored.ok()).toBe(true);
 
-  await page.getByRole("button", { name: "AI 자료 안내", exact: true }).click();
+  await page.getByRole("button", { name: "AI 자료 찾기", exact: true }).click();
   await expect(
-    page.getByRole("heading", { level: 1, name: "AI 자료 안내" }),
+    page.getByRole("heading", { level: 1, name: "AI 자료 찾기" }),
   ).toBeVisible();
-  await page.getByText("AI 지식 자료 승인", { exact: true }).click();
-  await page.getByLabel("자료 선택").selectOption({ label: `${title} · v1` });
-  await page.getByLabel("승인할 원문 발췌").fill(excerpt);
-  await page.getByLabel("유효 종료일").fill("2099-12-31");
-  await page.getByRole("checkbox", { name: /개인정보/ }).check();
-  await page.getByRole("button", { name: "발췌문 승인" }).click();
-  await expect(page.getByText("발췌문을 승인했습니다.")).toBeVisible();
-  await expect(page.getByText(/반영 완료/)).toBeVisible();
+  // E2E runs with YEONIEUM_AI=0: the summary is built from the file's own sentences.
+  await expect(page.getByText("AI 요약이 꺼져 있습니다")).toBeVisible();
 
+  const conversation = page.getByRole("log", { name: "질문과 답변" });
   await page
     .getByRole("textbox", { name: "질문 입력" })
-    .fill("가상 봉사활동 참가 신청은 언제까지 하나요?");
+    .fill("봉사활동 참가 신청 자료 있어?");
   await page.getByRole("button", { name: "보내기" }).click();
-  const conversation = page.getByRole("log", { name: "질문과 답변" });
-  await expect(conversation.getByText(excerpt)).toBeVisible();
-  await expect(conversation.getByText(title)).toBeVisible();
-  await expect(
-    conversation.getByRole("link", { name: "원본 받기" }),
-  ).toHaveAttribute("href", /\/versions\/1\/download$/);
+  await expect(conversation.getByText(/네, 관련 자료가 \d+건/)).toBeVisible();
+  const card = conversation.getByRole("article", { name: `${title} 요약` });
+  await expect(card.getByRole("heading", { name: title })).toBeVisible();
+  await expect(card.getByText(/행사 5일 전까지/).first()).toBeVisible();
+  await expect(card.getByText(/본문에서 관련 문장을 골라/)).toBeVisible();
+  await expect(card.getByRole("link", { name: "원본 받기" })).toHaveAttribute(
+    "href",
+    /\/versions\/1\/download$/,
+  );
 
   await page.setViewportSize({ width: 320, height: 750 });
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);
-  await page.getByRole("button", { name: "승인 취소", exact: true }).click();
-  await expect(page.getByText("자료 승인을 취소했습니다.")).toBeVisible();
-  await page.getByRole("button", { name: "새 질문 시작" }).click();
+
   await page
     .getByRole("textbox", { name: "질문 입력" })
-    .fill("가상 봉사활동 참가 신청은 언제까지 하나요?");
+    .fill("체육대회 경품 목록 있어?");
   await page.getByRole("button", { name: "보내기" }).click();
-  await expect(conversation.getByText(/근거를 찾지 못했습니다/)).toBeVisible();
+  await expect(conversation.getByText(/에 관한 자료를 찾지/)).toBeVisible();
+
+  await card.getByRole("button", { name: "자료실에서 열기" }).click();
   await expect(
-    conversation.getByRole("button", { name: "자료실에서 검색하기" }),
+    page.getByRole("dialog", { name: new RegExp(title) }),
   ).toBeVisible();
 });
