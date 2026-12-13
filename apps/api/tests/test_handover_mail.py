@@ -65,6 +65,7 @@ def test_letter_is_sent_read_downloaded_checked_and_completed(mail):
     box = mailbox(client)
     assert box["unread"] == 1 and client.get("/api/handovers/unread").json() == {"count": 1}
     [letter] = box["inbox"]
+    # Attachments come first, then tasks, in the order they were written.
     attachment, task = letter["items"]
     assert attachment["file"]["filename"] == "meeting.txt" and attachment["file"]["version"] == 1
     assert task["kind"] == "task" and task["file"] is None
@@ -167,3 +168,21 @@ def test_compose_offers_only_organizations_with_someone_to_send_to(mail):
         # An organization nobody currently holds a role in cannot send anything.
         if not options["senders"][org["id"]]:
             assert org["can_send"] is False
+
+
+def test_items_keep_the_order_they_were_written_in(mail):
+    client, path, chair, vice = mail
+    files = [
+        upload(client, f"synthetic {n}".encode(), metadata=metadata(title=f"자료 {n}")) for n in range(3)
+    ]
+    tasks = [{"title": f"할 일 {n}"} for n in range(3)]
+    ident = send(client, to=vice["id"], documents=files, tasks=tasks).json()["id"]
+    items = client.get(f"/api/handovers/{ident}").json()["items"]
+    assert [item["title"] for item in items] == [
+        "자료 0",
+        "자료 1",
+        "자료 2",
+        "할 일 0",
+        "할 일 1",
+        "할 일 2",
+    ]

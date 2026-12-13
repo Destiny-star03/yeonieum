@@ -169,7 +169,7 @@ def install_handover_routes(app, db, actor, now, store=None):
             "checked": sum(1 for item in items if item["checked_at"]),
         }
 
-    def insert_item(conn, user, ident, kind, reference_id, title, required, version):
+    def insert_item(conn, user, ident, kind, reference_id, title, required, version, at=None):
         item_id = str(uuid4())
         conn.execute(
             ITEM_INSERT,
@@ -181,7 +181,7 @@ def install_handover_routes(app, db, actor, now, store=None):
                 title.strip(),
                 int(required),
                 user["id"],
-                stamp(now()),
+                stamp(at or now()),
                 version,
             ),
         )
@@ -364,19 +364,13 @@ def install_handover_routes(app, db, actor, now, store=None):
                     data.message.strip(),
                 ),
             )
-            for document in attached:
-                insert_item(
-                    conn,
-                    user,
-                    ident,
-                    "document",
-                    document["id"],
-                    document["title"],
-                    True,
-                    document["current_version"],
-                )
-            for task in data.tasks:
-                insert_item(conn, user, ident, "task", None, task.title, task.required, None)
+            # Items are listed by created_at, so one letter's items get one microsecond each to
+            # keep the order they were written in: attachments first, then tasks.
+            entries = [("document", d["id"], d["title"], True, d["current_version"]) for d in attached] + [
+                ("task", None, task.title, task.required, None) for task in data.tasks
+            ]
+            for index, entry in enumerate(entries):
+                insert_item(conn, user, ident, *entry, at=sent_at + timedelta(microseconds=index))
             audit(
                 conn,
                 user,
