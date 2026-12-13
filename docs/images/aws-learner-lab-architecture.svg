@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 900" role="img" aria-label="연이음 AWS 구성도. 사용자가 HTTPS로 API Gateway에 접속하면 VPC Link와 내부 ALB를 거쳐 Auto Scaling 그룹의 EC2로 요청이 간다. EC2는 RDS, S3, DynamoDB를 사용한다. 대상당 요청 수가 CloudWatch 경보를 거쳐 EC2를 1대에서 2대로 늘린다." width="1400" height="900"><style>:root,svg{--d-bg:#FFFFFF;--d-fg:#18212C;--d-muted:#4F5B6A;--d-line:#6E7A89;--d-cloud:#232F3E;--d-pub:#F2F8EA;--d-priv:#EAF6F6;--d-accent:#C2255C}
+.bg{fill:var(--d-bg)}
+.g-cloud{fill:none;stroke:var(--d-cloud);stroke-width:1.6}
+.g-region{fill:none;stroke:#00A4A6;stroke-width:1.4;stroke-dasharray:6 4}
+.g-vpc{fill:none;stroke:#8C4FFF;stroke-width:1.6}
+.g-az{fill:none;stroke:#00A4A6;stroke-width:1.4;stroke-dasharray:6 4}
+.g-pub{fill:var(--d-pub);stroke:#7AA116;stroke-width:1.4}
+.g-priv{fill:var(--d-priv);stroke:#00A4A6;stroke-width:1.4}
+.g-sg{fill:none;stroke:#DD344C;stroke-width:1.2;stroke-dasharray:5 4}
+.g-asg{fill:none;stroke:#ED7100;stroke-width:1.5;stroke-dasharray:7 4}
+.g-later{fill:none;stroke:var(--d-line);stroke-width:1.2;stroke-dasharray:5 4}
+.k-net{fill:#8C4FFF}.k-cmp{fill:#ED7100}.k-db{fill:#C925D1}.k-sto{fill:#7AA116}
+.k-mgmt{fill:#E7157B}.k-sec{fill:#DD344C}.k-teal{fill:#00A4A6}.k-ink{fill:#232F3E}
+.ghost{opacity:.45}
+.ghostline{fill:none;stroke:#ED7100;stroke-width:1.4;stroke-dasharray:4 3}
+.gl{fill:none;stroke:#FFFFFF;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.person{fill:var(--d-muted)}
+.gt{fill:var(--d-fg);font-size:12.5px;font-weight:700}
+.gs{fill:var(--d-muted);font-size:11px}
+.lt{fill:var(--d-fg);font-size:12.5px;font-weight:700}
+.ls{fill:var(--d-muted);font-size:11px}
+.ls2{fill:var(--d-fg);font-size:11.5px;font-weight:600}
+.e{fill:none;stroke:var(--d-line);stroke-width:1.6}
+.dash{stroke-dasharray:5 4}
+.ea{fill:none;stroke:var(--d-accent);stroke-width:2.4}
+.ahp{fill:var(--d-line)}.aap{fill:var(--d-accent)}
+.el{fill:var(--d-fg);font-size:10.5px;font-weight:600;paint-order:stroke;stroke:var(--d-bg);stroke-width:4px;stroke-linejoin:round}
+.bad{fill:var(--d-accent)}.badt{fill:#FFFFFF;font-size:11px;font-weight:700}
+text{font-family:'Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif}
+</style><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ahp"/></marker><marker id="aa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="aap"/></marker></defs>
+<rect width="1400" height="900" class="bg"/>
+<rect x="150" y="16" width="1234" height="868" class="g-cloud"/>
+<g transform="translate(150,16) scale(0.5833)"><rect width="48" height="48" class="k-ink"/><g class="gl"><path d="M14,33 H34 A7,7 0 0 0 33,19 A10,10 0 0 0 15,21 A6,6 0 0 0 14,33 Z"/></g></g>
+<text x="186" y="34" class="gt" text-anchor="start">AWS Cloud</text>
+<rect x="172" y="58" width="1192" height="784" class="g-region"/>
+<g transform="translate(172,58) scale(0.5833)"><rect width="48" height="48" class="k-teal"/><g class="gl"><line x1="14" y1="9" x2="14" y2="40"/><path d="M14,10 L35,15 L14,22"/></g></g>
+<text x="208" y="76" class="gt" text-anchor="start">Region us-east-1</text>
+<text x="208" y="90" class="gs" text-anchor="start">Learner Lab</text>
+<rect x="330" y="110" width="760" height="712" class="g-vpc"/>
+<g transform="translate(330,110) scale(0.5833)"><rect width="48" height="48" class="k-net"/><g class="gl"><path d="M14,33 H34 A7,7 0 0 0 33,19 A10,10 0 0 0 15,21 A6,6 0 0 0 14,33 Z"/></g></g>
+<text x="366" y="128" class="gt" text-anchor="start">VPC</text>
+<text x="366" y="142" class="gs" text-anchor="start">10.20.0.0/16</text>
+<rect x="350" y="160" width="715" height="646" class="g-az"/>
+<text x="362" y="178" class="gt" text-anchor="start">가용 영역 us-east-1a · 1b</text>
+<rect x="370" y="196" width="270" height="150" class="g-pub"/>
+<g transform="translate(370,196) scale(0.5833)"><rect width="48" height="48" class="k-sto"/><g class="gl"><path d="M17,22 V16 A7,7 0 0 1 31,16 V22"/><rect x="12" y="22" width="24" height="17" rx="2"/></g></g>
+<text x="406" y="214" class="gt" text-anchor="start">Public subnet</text>
+<text x="406" y="228" class="gs" text-anchor="start">10.20.0.0/24 · 10.20.1.0/24</text>
+<rect x="665" y="196" width="375" height="150" class="g-sg"/>
+<g transform="translate(665,196) scale(0.5833)"><rect width="48" height="48" class="k-sec"/><g class="gl"><path d="M24,8 L37,13 V23 C37,32 31,37 24,40 C17,37 11,32 11,23 V13 Z"/></g></g>
+<text x="701" y="214" class="gt" text-anchor="start">보안 그룹 체인</text>
+<text x="701" y="228" class="gs" text-anchor="start">출처를 앞 계층 보안 그룹으로 제한</text>
+<rect x="370" y="366" width="670" height="296" class="g-priv"/>
+<g transform="translate(370,366) scale(0.5833)"><rect width="48" height="48" class="k-teal"/><g class="gl"><path d="M17,22 V16 A7,7 0 0 1 31,16 V22"/><rect x="12" y="22" width="24" height="17" rx="2"/></g></g>
+<text x="406" y="384" class="gt" text-anchor="start">Private subnet · App</text>
+<text x="406" y="398" class="gs" text-anchor="start">10.20.10.0/24 · 10.20.11.0/24</text>
+<rect x="395" y="506" width="560" height="140" class="g-asg"/>
+<g transform="translate(395,506) scale(0.5833)"><rect width="48" height="48" class="k-cmp"/><g class="gl"><rect x="19" y="19" width="10" height="10" rx="1"/><line x1="24" y1="16" x2="24" y2="6"/><polyline points="20,10 24,6 28,10"/><line x1="24" y1="32" x2="24" y2="42"/><polyline points="20,38 24,42 28,38"/><line x1="16" y1="24" x2="6" y2="24"/><polyline points="10,20 6,24 10,28"/><line x1="32" y1="24" x2="42" y2="24"/><polyline points="38,20 42,24 38,28"/></g></g>
+<text x="431" y="524" class="gt" text-anchor="start">Auto Scaling 그룹</text>
+<text x="431" y="538" class="gs" text-anchor="start">최소 1 · 최대 2 · app-sg</text>
+<rect x="370" y="680" width="670" height="110" class="g-priv"/>
+<g transform="translate(370,680) scale(0.5833)"><rect width="48" height="48" class="k-teal"/><g class="gl"><path d="M17,22 V16 A7,7 0 0 1 31,16 V22"/><rect x="12" y="22" width="24" height="17" rx="2"/></g></g>
+<text x="406" y="698" class="gt" text-anchor="start">Private subnet · DB</text>
+<text x="406" y="712" class="gs" text-anchor="start">10.20.20.0/24 · 10.20.21.0/24</text>
+<rect x="1116" y="700" width="236" height="128" class="g-later"/>
+<text x="1128" y="718" class="gs" text-anchor="start">자원만 생성 · 앱 연동 후속</text>
+<text x="700" y="262" class="ls2" text-anchor="start">vpclink-sg → alb-sg</text>
+<text x="870" y="262" class="ls" text-anchor="start">:8080</text>
+<text x="700" y="282" class="ls2" text-anchor="start">alb-sg → app-sg</text>
+<text x="870" y="282" class="ls" text-anchor="start">:8080</text>
+<text x="700" y="302" class="ls2" text-anchor="start">app-sg → db-sg</text>
+<text x="870" y="302" class="ls" text-anchor="start">:5432</text>
+<text x="700" y="322" class="ls2" text-anchor="start">SSH 포트 없음</text>
+<text x="870" y="322" class="ls" text-anchor="start">Session Manager 접속</text>
+<polyline points="96,425 214,425" class="e" marker-end="url(#ah)"/>
+<polyline points="264,425 424,425" class="e" marker-end="url(#ah)"/>
+<polyline points="474,425 594,425" class="e" marker-end="url(#ah)"/>
+<polyline points="620,449 620,488 870,488 870,548" class="e" marker-end="url(#ah)"/>
+<polyline points="700,488 700,548" class="e" marker-end="url(#ah)"/>
+<polyline points="620,646 620,719" class="e" marker-end="url(#ah)"/>
+<polyline points="955,520 1070,520" class="e" marker-end="url(#ah)"/>
+<polyline points="1108,520 1154,520" class="e" marker-end="url(#ah)"/>
+<polyline points="955,620 1070,620" class="e" marker-end="url(#ah)"/>
+<polyline points="1108,620 1154,620" class="e" marker-end="url(#ah)"/>
+<polyline points="590,246 590,136" class="e" marker-end="url(#ah)"/>
+<polyline points="614,98 1170,98 1170,174" class="e" marker-end="url(#ah)"/>
+<polyline points="1170,98 1290,98 1290,174" class="e" marker-end="url(#ah)"/>
+<polyline points="1194,760 1264,760" class="e dash" marker-end="url(#ah)"/>
+<polyline points="395,568 266,568" class="ea" marker-end="url(#aa)"/>
+<polyline points="266,608 395,608" class="ea" marker-end="url(#aa)"/>
+<g transform="translate(46,401)"><circle cx="24" cy="14" r="8" class="person"/><path d="M8,44 A16,14 0 0 1 40,44 Z" class="person"/></g>
+<text x="70" y="470" class="lt" text-anchor="middle">사용자</text>
+<text x="70" y="485" class="ls" text-anchor="middle">브라우저</text>
+<g transform="translate(216.0,401.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-net"/><g class="gl"><polyline points="17,13 8,24 17,35"/><polyline points="31,13 40,24 31,35"/><line x1="27" y1="12" x2="21" y2="36"/></g></g>
+<text x="240" y="468" class="lt" text-anchor="middle">API Gateway</text>
+<text x="240" y="483" class="ls" text-anchor="middle">HTTP API · HTTPS</text>
+<g transform="translate(426.0,401.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-net"/><g class="gl"><rect x="6" y="18" width="22" height="12" rx="6"/><rect x="20" y="18" width="22" height="12" rx="6"/></g></g>
+<text x="450" y="468" class="lt" text-anchor="middle">VPC Link</text>
+<text x="450" y="483" class="ls" text-anchor="middle">사설 통합</text>
+<g transform="translate(596.0,401.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-net"/><g class="gl"><circle cx="24" cy="12" r="4"/><circle cx="11" cy="36" r="4"/><circle cx="24" cy="36" r="4"/><circle cx="37" cy="36" r="4"/><line x1="22" y1="16" x2="13" y2="32"/><line x1="24" y1="16" x2="24" y2="32"/><line x1="26" y1="16" x2="35" y2="32"/></g></g>
+<text x="652" y="420" class="lt" text-anchor="start">내부 ALB :8080</text>
+<text x="652" y="436" class="ls" text-anchor="start">대상 그룹 상태 확인 /api/health</text>
+<g transform="translate(566.0,86.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-net"/><g class="gl"><path d="M13,38 V22 A11,11 0 0 1 35,22 V38"/><path d="M19,38 V23 A5,5 0 0 1 29,23 V38"/></g></g>
+<text x="640" y="128" class="lt" text-anchor="start">인터넷 게이트웨이</text>
+<g transform="translate(566.0,246.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-net"/><g class="gl"><line x1="9" y1="17" x2="37" y2="17"/><polyline points="32,12 37,17 32,22"/><line x1="39" y1="31" x2="11" y2="31"/><polyline points="16,26 11,31 16,36"/></g></g>
+<text x="590" y="312" class="lt" text-anchor="middle">NAT Gateway</text>
+<text x="590" y="327" class="ls" text-anchor="middle">1a · 아웃바운드 전용</text>
+<g transform="translate(450.0,564.0) scale(0.8333)"><rect width="48" height="48" rx="7" class="k-mgmt"/><g class="gl"><rect x="19" y="19" width="10" height="10" rx="1"/><line x1="24" y1="16" x2="24" y2="6"/><polyline points="20,10 24,6 28,10"/><line x1="24" y1="32" x2="24" y2="42"/><polyline points="20,38 24,42 28,38"/><line x1="16" y1="24" x2="6" y2="24"/><polyline points="10,20 6,24 10,28"/><line x1="32" y1="24" x2="42" y2="24"/><polyline points="38,20 42,24 38,28"/></g></g>
+<text x="470" y="622" class="lt" text-anchor="middle">목표 추적</text>
+<text x="470" y="637" class="ls" text-anchor="middle">120 요청/분/대상</text>
+<g transform="translate(676.0,548.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-cmp"/><g class="gl"><rect x="14" y="14" width="20" height="20" rx="1.5"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="19" y1="34" x2="19" y2="40"/><line x1="8" y1="19" x2="14" y2="19"/><line x1="34" y1="19" x2="40" y2="19"/><line x1="24" y1="8" x2="24" y2="14"/><line x1="24" y1="34" x2="24" y2="40"/><line x1="8" y1="24" x2="14" y2="24"/><line x1="34" y1="24" x2="40" y2="24"/><line x1="29" y1="8" x2="29" y2="14"/><line x1="29" y1="34" x2="29" y2="40"/><line x1="8" y1="29" x2="14" y2="29"/><line x1="34" y1="29" x2="40" y2="29"/></g></g>
+<text x="700" y="614" class="lt" text-anchor="middle">EC2 t3.small</text>
+<text x="700" y="629" class="ls" text-anchor="middle">Caddy + FastAPI</text>
+<g transform="translate(846.0,548.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-cmp ghost"/><g class="gl"><rect x="14" y="14" width="20" height="20" rx="1.5"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="19" y1="34" x2="19" y2="40"/><line x1="8" y1="19" x2="14" y2="19"/><line x1="34" y1="19" x2="40" y2="19"/><line x1="24" y1="8" x2="24" y2="14"/><line x1="24" y1="34" x2="24" y2="40"/><line x1="8" y1="24" x2="14" y2="24"/><line x1="34" y1="24" x2="40" y2="24"/><line x1="29" y1="8" x2="29" y2="14"/><line x1="29" y1="34" x2="29" y2="40"/><line x1="8" y1="29" x2="14" y2="29"/><line x1="34" y1="29" x2="40" y2="29"/></g></g>
+<rect x="843.0" y="545.0" width="54" height="54" rx="9" class="ghostline"/>
+<text x="870" y="614" class="lt" text-anchor="middle">EC2 (확장 시)</text>
+<text x="870" y="629" class="ls" text-anchor="middle">같은 릴리스</text>
+<g transform="translate(596.0,721.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-db"/><g class="gl"><ellipse cx="24" cy="13" rx="12" ry="4"/><path d="M12,13 V35 A12,4 0 0 0 36,35 V13"/><path d="M12,24 A12,4 0 0 0 36,24"/></g></g>
+<text x="654" y="741" class="lt" text-anchor="start">RDS PostgreSQL 17.12</text>
+<text x="654" y="757" class="ls" text-anchor="start">db.t3.micro · 1a · 비공개 · 암호화</text>
+<g transform="translate(1072.0,502.0) scale(0.7500)"><rect width="48" height="48" rx="7" class="k-net"/><g class="gl"><rect x="22" y="9" width="17" height="30" rx="2"/><line x1="6" y1="24" x2="30" y2="24"/><polyline points="25,19 30,24 25,29"/></g></g>
+<text x="1090" y="556" class="lt" text-anchor="middle">S3 엔드포인트</text>
+<g transform="translate(1072.0,602.0) scale(0.7500)"><rect width="48" height="48" rx="7" class="k-net"/><g class="gl"><rect x="22" y="9" width="17" height="30" rx="2"/><line x1="6" y1="24" x2="30" y2="24"/><polyline points="25,19 30,24 25,29"/></g></g>
+<text x="1090" y="656" class="lt" text-anchor="middle">DDB 엔드포인트</text>
+<g transform="translate(1156.0,496.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-sto"/><g class="gl"><ellipse cx="24" cy="14" rx="14" ry="4"/><path d="M10,14 L15,36 A9,3 0 0 0 33,36 L38,14"/></g></g>
+<text x="1180" y="563" class="lt" text-anchor="middle">Amazon S3</text>
+<text x="1180" y="578" class="ls" text-anchor="middle">자료 · 릴리스 버킷</text>
+<g transform="translate(1156.0,596.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-db"/><g class="gl"><ellipse cx="24" cy="12" rx="12" ry="4"/><path d="M12,12 V36 A12,4 0 0 0 36,36 V12"/><path d="M12,20 A12,4 0 0 0 36,20"/><path d="M12,28 A12,4 0 0 0 36,28"/></g></g>
+<text x="1180" y="663" class="lt" text-anchor="middle">DynamoDB</text>
+<text x="1180" y="678" class="ls" text-anchor="middle">공식 일정 캐시</text>
+<g transform="translate(1146.0,176.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-sec"/><g class="gl"><path d="M17,22 V16 A7,7 0 0 1 31,16 V22"/><rect x="12" y="22" width="24" height="17" rx="2"/><circle cx="24" cy="29" r="2"/><line x1="24" y1="31" x2="24" y2="34"/></g></g>
+<text x="1170" y="243" class="lt" text-anchor="middle">Secrets Manager</text>
+<text x="1170" y="258" class="ls" text-anchor="middle">DB 비밀번호</text>
+<g transform="translate(1266.0,176.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-mgmt"/><g class="gl"><rect x="7" y="11" width="34" height="26" rx="3"/><polyline points="13,19 19,24 13,29"/><line x1="22" y1="30" x2="32" y2="30"/></g></g>
+<text x="1290" y="243" class="lt" text-anchor="middle">Session Manager</text>
+<text x="1290" y="258" class="ls" text-anchor="middle">SSH 없이 접속</text>
+<g transform="translate(216.0,564.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-mgmt"/><g class="gl"><circle cx="21" cy="21" r="11"/><line x1="29" y1="29" x2="39" y2="39"/><polyline points="14,24 18,19 22,23 27,15"/></g></g>
+<text x="240" y="631" class="lt" text-anchor="middle">CloudWatch</text>
+<text x="240" y="646" class="ls" text-anchor="middle">경보 · 대시보드 · 로그</text>
+<g transform="translate(216.0,716.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-mgmt"/><g class="gl"><rect x="10" y="9" width="28" height="7" rx="1.5"/><rect x="10" y="20.5" width="28" height="7" rx="1.5"/><rect x="10" y="32" width="28" height="7" rx="1.5"/></g></g>
+<text x="240" y="783" class="lt" text-anchor="middle">CloudFormation</text>
+<text x="240" y="798" class="ls" text-anchor="middle">base 상시 · compute 시연</text>
+<g transform="translate(1146.0,736.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-mgmt"/><g class="gl"><circle cx="13" cy="24" r="4"/><path d="M21,15 A12,12 0 0 1 21,33"/><path d="M27,10 A18,18 0 0 1 27,38"/><path d="M33,6 A24,24 0 0 1 33,42"/></g></g>
+<text x="1170" y="802" class="lt" text-anchor="middle">SNS</text>
+<text x="1170" y="817" class="ls" text-anchor="middle">이벤트 토픽</text>
+<g transform="translate(1266.0,736.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-mgmt"/><g class="gl"><rect x="7" y="16" width="9" height="11" rx="1"/><rect x="19.5" y="16" width="9" height="11" rx="1"/><rect x="32" y="16" width="9" height="11" rx="1"/><line x1="7" y1="35" x2="40" y2="35"/><polyline points="36,31 40,35 36,39"/></g></g>
+<text x="1290" y="802" class="lt" text-anchor="middle">SQS + DLQ</text>
+<text x="1290" y="817" class="ls" text-anchor="middle">알림 · 활동 로그</text>
+<text x="155" y="417" class="el" text-anchor="middle">HTTPS</text>
+<text x="345" y="417" class="el" text-anchor="middle">사설 통합</text>
+<text x="534" y="417" class="el" text-anchor="middle">:8080</text>
+<text x="785" y="482" class="el" text-anchor="middle">요청 분산</text>
+<text x="628" y="690" class="el" text-anchor="start">5432 · TLS</text>
+<text x="1012" y="512" class="el" text-anchor="middle">파일</text>
+<text x="1012" y="612" class="el" text-anchor="middle">일정 캐시</text>
+<text x="598" y="148" class="el" text-anchor="start">아웃바운드</text>
+<text x="890" y="90" class="el" text-anchor="middle">AWS API 호출 (NAT 경유)</text>
+<circle cx="330" cy="568" r="9" class="bad"/>
+<text x="330" y="572" class="badt" text-anchor="middle">1</text>
+<circle cx="330" cy="608" r="9" class="bad"/>
+<text x="330" y="612" class="badt" text-anchor="middle">2</text>
+<text x="330" y="552" class="el" text-anchor="middle">요청 수 지표</text>
+<text x="330" y="628" class="el" text-anchor="middle">경보 → 1→2대</text>
+<line x1="190" y1="862" x2="232" y2="862" class="e" marker-end="url(#ah)"/>
+<text x="240" y="866" class="ls" text-anchor="start">요청·데이터 흐름</text>
+<line x1="370" y1="862" x2="412" y2="862" class="ea" marker-end="url(#aa)"/>
+<text x="420" y="866" class="ls" text-anchor="start">오토 스케일링 루프 (① 지표 → ② 경보·확장)</text>
+<rect x="690" y="853" width="40" height="18" class="g-later"/>
+<text x="738" y="866" class="ls" text-anchor="start">확장 시 생기는 자원 · 앱 연동 후속</text></svg>

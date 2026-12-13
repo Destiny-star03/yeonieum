@@ -1,0 +1,616 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Yeonieum Learner Lab base stack. Long-lived network, data, messaging and API identity.
+  Keep this stack between sessions; create the compute stack only while demonstrating.
+
+Parameters:
+  PostgresVersion:
+    Type: String
+    Default: '17.12'
+    AllowedPattern: '17\.[0-9]+'
+    Description: PostgreSQL 17 minor version available in the lab region (describe-db-engine-versions)
+  DatabaseInstanceClass:
+    Type: String
+    Default: db.t3.micro
+    AllowedValues: [db.t3.micro, db.t3.small, db.t4g.micro, db.t4g.small]
+    Description: Learner Lab allows nano to medium burstable classes only
+
+Mappings:
+  Network:
+    Cidr:
+      Vpc: 10.20.0.0/16
+      PublicA: 10.20.0.0/24
+      PublicB: 10.20.1.0/24
+      AppA: 10.20.10.0/24
+      AppB: 10.20.11.0/24
+      DbA: 10.20.20.0/24
+      DbB: 10.20.21.0/24
+
+Resources:
+  # ---------------------------------------------------------------- network
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: {Fn::FindInMap: [Network, Cidr, Vpc]}
+      EnableDnsHostnames: true
+      EnableDnsSupport: true
+      Tags: [{Key: Name, Value: {Fn::Sub: '${AWS::StackName}-vpc'}}]
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags: [{Key: Name, Value: {Fn::Sub: '${AWS::StackName}-igw'}}]
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: {Ref: Vpc}
+      InternetGatewayId: {Ref: InternetGateway}
+
+  PublicSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: {Ref: Vpc}
+      AvailabilityZone: {Fn::Select: [0, {Fn::GetAZs: ''}]}
+      CidrBlock: {Fn::FindInMap: [Network, Cidr, PublicA]}
+      MapPublicIpOnLaunch: false
+      Tags: [{Key: Name, Value: {Fn::Sub: '${AWS::StackName}-public-a'}}]
+  PublicSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: {Ref: Vpc}
+      AvailabilityZone: {Fn::Select: [1, {Fn::GetAZs: ''}]}
+      CidrBlock: {Fn::FindInMap: [Network, Cidr, PublicB]}
+      MapPublicIpOnLaunch: false
+      Tags: [{Key: Name, Value: {Fn::Sub: '${AWS::StackName}-public-b'}}]
+  AppSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: {Ref: Vpc}
+      AvailabilityZone: {Fn::Select: [0, {Fn::GetAZs: ''}]}
+      CidrBlock: {Fn::FindInMap: [Network, Cidr, AppA]}
+      Tags: [{Key: Name, Value: {Fn::Sub: '${AWS::StackName}-app-a'}}]
+  AppSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: {Ref: Vpc}
+      AvailabilityZone: {Fn::Select: [1, {Fn::GetAZs: ''}]}
+      CidrBlock: {Fn::FindInMap: [Network, Cidr, AppB]}
+      Tags: [{Key: Name, Value: {Fn::Sub: '${AWS::StackName}-app-b'}}]
+  DbSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: {Ref: Vpc}
+      AvailabilityZone: {Fn::Select: [0, {Fn::GetAZs: ''}]}
+      CidrBlock: {Fn::FindInMap: [Network, Cidr, DbA]}
+      Tags: [{Key: Name, Value: {Fn::Sub: '${AWS::StackName}-db-a'}}]
+  DbSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: {Ref: Vpc}
+      AvailabilityZone: {Fn::Select: [1, {Fn::GetAZs: ''}]}
+      CidrBlock: {Fn::FindInMap: [Network, Cidr, DbB]}
+      Tags: [{Key: Name, Value: {Fn::Sub: '${AWS::StackName}-db-b'}}]
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: {Ref: Vpc}
+      Tags: [{Key: Name, Value: {Fn::Sub: '${AWS::StackName}-public'}}]
+  PublicDefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties:
+      RouteTableId: {Ref: PublicRouteTable}
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: {Ref: InternetGateway}
+  PublicSubnetARoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: {Ref: PublicSubnetA}, RouteTableId: {Ref: PublicRouteTable}}
+  PublicSubnetBRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: {Ref: PublicSubnetB}, RouteTableId: {Ref: PublicRouteTable}}
+
+  # The compute stack adds 0.0.0.0/0 -> NAT here while it exists.
+  AppRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: {Ref: Vpc}
+      Tags: [{Key: Name, Value: {Fn::Sub: '${AWS::StackName}-app'}}]
+  AppSubnetARoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: {Ref: AppSubnetA}, RouteTableId: {Ref: AppRouteTable}}
+  AppSubnetBRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: {Ref: AppSubnetB}, RouteTableId: {Ref: AppRouteTable}}
+
+  # Database subnets never route outside the VPC.
+  DbRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: {Ref: Vpc}
+      Tags: [{Key: Name, Value: {Fn::Sub: '${AWS::StackName}-db'}}]
+  DbSubnetARoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: {Ref: DbSubnetA}, RouteTableId: {Ref: DbRouteTable}}
+  DbSubnetBRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: {Ref: DbSubnetB}, RouteTableId: {Ref: DbRouteTable}}
+
+  # Gateway endpoints are free; S3 also serves Amazon Linux package repositories.
+  S3Endpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: {Ref: Vpc}
+      VpcEndpointType: Gateway
+      ServiceName: {Fn::Sub: 'com.amazonaws.${AWS::Region}.s3'}
+      RouteTableIds: [{Ref: AppRouteTable}]
+  DynamoDbEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: {Ref: Vpc}
+      VpcEndpointType: Gateway
+      ServiceName: {Fn::Sub: 'com.amazonaws.${AWS::Region}.dynamodb'}
+      RouteTableIds: [{Ref: AppRouteTable}]
+
+  # ------------------------------------------------------- security groups
+  # Chain: API Gateway VPC link -> internal ALB -> app EC2 -> RDS.
+  VpcLinkSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: API Gateway VPC link ENIs, egress to the internal ALB only
+      VpcId: {Ref: Vpc}
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8080
+          DestinationSecurityGroupId: {Ref: LoadBalancerSecurityGroup}
+  LoadBalancerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Internal ALB, reachable from the VPC link only
+      VpcId: {Ref: Vpc}
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8080
+          DestinationSecurityGroupId: {Ref: AppSecurityGroup}
+  LoadBalancerFromVpcLink:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: {Ref: LoadBalancerSecurityGroup}
+      IpProtocol: tcp
+      FromPort: 8080
+      ToPort: 8080
+      SourceSecurityGroupId: {Ref: VpcLinkSecurityGroup}
+  AppSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Yeonieum app EC2, reachable from the internal ALB only (no SSH)
+      VpcId: {Ref: Vpc}
+  AppFromLoadBalancer:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: {Ref: AppSecurityGroup}
+      IpProtocol: tcp
+      FromPort: 8080
+      ToPort: 8080
+      SourceSecurityGroupId: {Ref: LoadBalancerSecurityGroup}
+  DatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: PostgreSQL from the app EC2 only
+      VpcId: {Ref: Vpc}
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: {Ref: AppSecurityGroup}
+      SecurityGroupEgress:
+        - IpProtocol: '-1'
+          CidrIp: 127.0.0.1/32
+          Description: No outbound connections
+
+  # --------------------------------------------------------------- secrets
+  DatabaseMasterSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: RDS master login for schema administration only
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"yeonieum_admin"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludePunctuation: true
+  DatabaseMasterSecretAttachment:
+    Type: AWS::SecretsManager::SecretTargetAttachment
+    Properties:
+      SecretId: {Ref: DatabaseMasterSecret}
+      TargetId: {Ref: Database}
+      TargetType: AWS::RDS::DBInstance
+  AppDatabaseSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Password of the least-privileged yeonieum_app PostgreSQL role
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"yeonieum_app"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludePunctuation: true
+
+  # -------------------------------------------------------------- database
+  DatabaseSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Private database subnets without internet routes
+      SubnetIds: [{Ref: DbSubnetA}, {Ref: DbSubnetB}]
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      DBInstanceClass: {Ref: DatabaseInstanceClass}
+      Engine: postgres
+      EngineVersion: {Ref: PostgresVersion}
+      DBName: yeonieum
+      MasterUsername: yeonieum_admin
+      MasterUserPassword:
+        Fn::Sub: '{{resolve:secretsmanager:${DatabaseMasterSecret}:SecretString:password}}'
+      DBSubnetGroupName: {Ref: DatabaseSubnetGroup}
+      VPCSecurityGroups: [{Ref: DatabaseSecurityGroup}]
+      AllocatedStorage: '20'
+      StorageType: gp2
+      StorageEncrypted: true
+      PubliclyAccessible: false
+      MultiAZ: false
+      MonitoringInterval: 0
+      EnablePerformanceInsights: false
+      BackupRetentionPeriod: 1
+      CopyTagsToSnapshot: true
+      AutoMinorVersionUpgrade: true
+
+  # ---------------------------------------------------------------- storage
+  Files:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      VersioningConfiguration: {Status: Enabled}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      # Browser uploads use presigned POST from the API origin (architecture doc 6.2).
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [{Fn::Sub: 'https://${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}'}]
+            AllowedMethods: [POST]
+            AllowedHeaders: ['*']
+            MaxAge: 600
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireUnverifiedUploads
+            Status: Enabled
+            Prefix: staging/
+            ExpirationInDays: 1
+            NoncurrentVersionExpiration: {NoncurrentDays: 1}
+          - Id: CleanUpIncompleteUploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload: {DaysAfterInitiation: 1}
+  FilesPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: {Ref: Files}
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - {Fn::GetAtt: [Files, Arn]}
+              - {Fn::Sub: '${Files.Arn}/*'}
+            Condition: {Bool: {'aws:SecureTransport': 'false'}}
+  Releases:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: CleanUpIncompleteUploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload: {DaysAfterInitiation: 1}
+  ReleasesPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: {Ref: Releases}
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - {Fn::GetAtt: [Releases, Arn]}
+              - {Fn::Sub: '${Releases.Arn}/*'}
+            Condition: {Bool: {'aws:SecureTransport': 'false'}}
+
+  # --------------------------------------------------------------- DynamoDB
+  OfficialCalendar:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: cache_key, AttributeType: S}
+      KeySchema:
+        - {AttributeName: cache_key, KeyType: HASH}
+  ChatConnections:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: connection_id, AttributeType: S}
+        - {AttributeName: user_id, AttributeType: S}
+      KeySchema:
+        - {AttributeName: connection_id, KeyType: HASH}
+      GlobalSecondaryIndexes:
+        - IndexName: by_user
+          KeySchema:
+            - {AttributeName: user_id, KeyType: HASH}
+          Projection: {ProjectionType: KEYS_ONLY}
+      TimeToLiveSpecification: {AttributeName: expires_at, Enabled: true}
+  ChatTickets:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: jti, AttributeType: S}
+      KeySchema:
+        - {AttributeName: jti, KeyType: HASH}
+      TimeToLiveSpecification: {AttributeName: expires_at, Enabled: true}
+  ChatMessages:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: room_id, AttributeType: S}
+        - {AttributeName: message_key, AttributeType: S}
+      KeySchema:
+        - {AttributeName: room_id, KeyType: HASH}
+        - {AttributeName: message_key, KeyType: RANGE}
+      PointInTimeRecoverySpecification: {PointInTimeRecoveryEnabled: true}
+  ActivityLog:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+        - {AttributeName: actor_id, AttributeType: S}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+      GlobalSecondaryIndexes:
+        - IndexName: by_actor
+          KeySchema:
+            - {AttributeName: actor_id, KeyType: HASH}
+            - {AttributeName: sk, KeyType: RANGE}
+          Projection: {ProjectionType: ALL}
+      PointInTimeRecoverySpecification: {PointInTimeRecoveryEnabled: true}
+
+  # -------------------------------------------------------------- messaging
+  # SNS fan-out to purpose-specific SQS queues; messages carry IDs only.
+  Events:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: Yeonieum events
+  NotifyDeadLetters:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+  NotifyQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 60
+      ReceiveMessageWaitTimeSeconds: 20
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: {Fn::GetAtt: [NotifyDeadLetters, Arn]}
+        maxReceiveCount: 5
+  ActivityDeadLetters:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+  ActivityQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 180
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: {Fn::GetAtt: [ActivityDeadLetters, Arn]}
+        maxReceiveCount: 5
+  # SQS rejects a statement with more than one Resource, so each queue gets its own policy.
+  NotifyQueueFromEvents:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [{Ref: NotifyQueue}]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowEventsTopicOnly
+            Effect: Allow
+            Principal: {Service: sns.amazonaws.com}
+            Action: sqs:SendMessage
+            Resource: {Fn::GetAtt: [NotifyQueue, Arn]}
+            Condition: {ArnEquals: {'aws:SourceArn': {Ref: Events}}}
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 'sqs:*'
+            Resource: {Fn::GetAtt: [NotifyQueue, Arn]}
+            Condition: {Bool: {'aws:SecureTransport': 'false'}}
+  ActivityQueueFromEvents:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [{Ref: ActivityQueue}]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowEventsTopicOnly
+            Effect: Allow
+            Principal: {Service: sns.amazonaws.com}
+            Action: sqs:SendMessage
+            Resource: {Fn::GetAtt: [ActivityQueue, Arn]}
+            Condition: {ArnEquals: {'aws:SourceArn': {Ref: Events}}}
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 'sqs:*'
+            Resource: {Fn::GetAtt: [ActivityQueue, Arn]}
+            Condition: {Bool: {'aws:SecureTransport': 'false'}}
+  NotifySubscription:
+    Type: AWS::SNS::Subscription
+    DependsOn: NotifyQueueFromEvents
+    Properties:
+      TopicArn: {Ref: Events}
+      Protocol: sqs
+      Endpoint: {Fn::GetAtt: [NotifyQueue, Arn]}
+      RawMessageDelivery: true
+  ActivitySubscription:
+    Type: AWS::SNS::Subscription
+    DependsOn: ActivityQueueFromEvents
+    Properties:
+      TopicArn: {Ref: Events}
+      Protocol: sqs
+      Endpoint: {Fn::GetAtt: [ActivityQueue, Arn]}
+      RawMessageDelivery: true
+  NotifyDeadLetterAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Notification events failed five times
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions: [{Name: QueueName, Value: {Fn::GetAtt: [NotifyDeadLetters, QueueName]}}]
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  ActivityDeadLetterAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Activity log events failed five times
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions: [{Name: QueueName, Value: {Fn::GetAtt: [ActivityDeadLetters, QueueName]}}]
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  # ------------------------------------------------------------ public entry
+  # The API (and therefore its HTTPS URL) lives here so the address survives
+  # compute stack deletion. Routes, VPC link and the $default stage are in compute.
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: {Fn::Sub: '${AWS::StackName}-web'}
+      ProtocolType: HTTP
+      Description: Public HTTPS entry for Yeonieum (Learner Lab has no CloudFront)
+
+Outputs:
+  VpcId:
+    Value: {Ref: Vpc}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-VpcId'}}
+  PublicSubnetA:
+    Value: {Ref: PublicSubnetA}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-PublicSubnetA'}}
+  AppSubnets:
+    Value: {Fn::Join: [',', [{Ref: AppSubnetA}, {Ref: AppSubnetB}]]}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-AppSubnets'}}
+  AppRouteTable:
+    Value: {Ref: AppRouteTable}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-AppRouteTable'}}
+  VpcLinkSecurityGroup:
+    Value: {Ref: VpcLinkSecurityGroup}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-VpcLinkSecurityGroup'}}
+  LoadBalancerSecurityGroup:
+    Value: {Ref: LoadBalancerSecurityGroup}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-LoadBalancerSecurityGroup'}}
+  AppSecurityGroup:
+    Value: {Ref: AppSecurityGroup}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-AppSecurityGroup'}}
+  DatabaseEndpoint:
+    Value: {Fn::GetAtt: [Database, Endpoint.Address]}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-DatabaseEndpoint'}}
+  DatabaseInstanceId:
+    Value: {Ref: Database}
+  # Imported only by the compute stack's boot script, which creates or updates the
+  # yeonieum_app role. LabInstanceProfile can read every lab secret anyway, so this
+  # adds no reach in the lab; a production account would use a one-off migration role.
+  DatabaseMasterSecret:
+    Value: {Ref: DatabaseMasterSecret}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-DatabaseMasterSecret'}}
+  AppDatabaseSecret:
+    Value: {Ref: AppDatabaseSecret}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-AppDatabaseSecret'}}
+  FileBucket:
+    Value: {Ref: Files}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-FileBucket'}}
+  ReleaseBucket:
+    Value: {Ref: Releases}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-ReleaseBucket'}}
+  CalendarTable:
+    Value: {Ref: OfficialCalendar}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-CalendarTable'}}
+  ChatConnectionsTable:
+    Value: {Ref: ChatConnections}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-ChatConnectionsTable'}}
+  ChatTicketsTable:
+    Value: {Ref: ChatTickets}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-ChatTicketsTable'}}
+  ChatMessagesTable:
+    Value: {Ref: ChatMessages}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-ChatMessagesTable'}}
+  ActivityLogTable:
+    Value: {Ref: ActivityLog}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-ActivityLogTable'}}
+  EventsTopic:
+    Value: {Ref: Events}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-EventsTopic'}}
+  NotifyQueueUrl:
+    Value: {Ref: NotifyQueue}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-NotifyQueueUrl'}}
+  ActivityQueueArn:
+    Value: {Fn::GetAtt: [ActivityQueue, Arn]}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-ActivityQueueArn'}}
+  HttpApiId:
+    Value: {Ref: HttpApi}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-HttpApiId'}}
+  SiteOrigin:
+    Description: Public HTTPS address. It answers only while the compute stack exists.
+    Value: {Fn::Sub: 'https://${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}'}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-SiteOrigin'}}
