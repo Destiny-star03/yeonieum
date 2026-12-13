@@ -19,6 +19,8 @@ type Result = {
 type Found = {
   status: "found" | "not_found" | "unclear";
   terms: string[];
+  extra_terms: string[];
+  ranking: "model" | "keyword";
   total: number;
   results: Result[];
 };
@@ -54,6 +56,19 @@ const examples = [
   "정기총회 회의록 요약해줘",
   "동아리방 사용 규칙 알려줘",
 ];
+
+/** What Gemma did for this search, in one line; nothing when it was not used. */
+function searchNote(found: Found) {
+  const extra = found.extra_terms.length
+    ? `‘${found.extra_terms.join(", ")}’도 함께 찾`
+    : "";
+  if (extra && found.ranking === "model")
+    return `Gemma가 ${extra}고, 질문에 맞는 순서로 정렬했습니다.`;
+  if (extra) return `Gemma가 ${extra}았습니다.`;
+  if (found.ranking === "model")
+    return "Gemma가 질문에 맞는 순서로 정렬했습니다.";
+  return "";
+}
 
 function place(result: Result) {
   return [
@@ -368,6 +383,11 @@ export default function KnowledgeWorkspace({
                             ‘{found.terms.join(", ")}’에 관한 자료를 찾지
                             못했습니다.
                           </p>
+                          {searchNote(found) && (
+                            <p className="knowledge-reply-note">
+                              {searchNote(found)}
+                            </p>
+                          )}
                           <p className="knowledge-reply-note">
                             지금 열람할 수 있는 자료만 찾습니다. 다른 단체의
                             자료나 다른 사람의 개인 보관 자료는 찾지 않습니다.
@@ -387,6 +407,11 @@ export default function KnowledgeWorkspace({
                             {found.total > found.results.length &&
                               ` 가장 관련 있는 ${found.results.length}건을 보여 드립니다.`}
                           </p>
+                          {searchNote(found) && (
+                            <p className="knowledge-reply-note">
+                              {searchNote(found)}
+                            </p>
+                          )}
                           {selected && (
                             <SummaryCard
                               result={selected}
@@ -492,8 +517,10 @@ export default function KnowledgeWorkspace({
                         : "Ollama가 실행 중이 아닙니다."}
             </p>
             <p>
-              AI를 쓸 수 없을 때는 자료 본문에서 질문과 관련된 문장을 골라 보여
-              줍니다. PDF·한글·Word·PowerPoint·텍스트 파일의 내용을 읽습니다.
+              Gemma는 질문과 비슷한 말을 더해 찾고, 찾은 자료를 질문에 맞는
+              순서로 정렬한 뒤 요약합니다. AI를 쓸 수 없을 때는 자료 본문에서
+              질문과 관련된 문장을 골라 보여 줍니다.
+              PDF·한글·Word·PowerPoint·텍스트 파일의 내용을 읽습니다.
             </p>
           </section>
         </aside>

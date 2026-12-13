@@ -59,7 +59,8 @@ def test_search_says_whether_a_readable_file_exists_and_where_it_is(knowledge):
         assert "010-1234-5678" not in str(found)
 
         assert ask(client, "체육대회 경품 목록 있어?")["status"] == "not_found"
-        assert ask(client, "자료 있어?") == {"status": "unclear", "terms": [], "total": 0, "results": []}
+        assert ask(client, "자료 있어?")["status"] == "unclear"
+        assert found["extra_terms"] == [] and found["ranking"] == "keyword"
 
         # Another organization's head cannot learn that the file exists.
         sign_in(client, "student-other")
@@ -193,6 +194,10 @@ def test_terms_drop_particles_and_request_words():
     assert terms("동아리방 예약은 언제까지 신청하나요?") == ["동아리방", "신청", "예약"]
     assert terms("회칙 자료 있어?") == ["회칙"]
     assert terms("요약해줘") == []
+    assert terms("후보 등록할 때 필요한 서류") == ["등록", "서류", "필요", "후보"]
+    assert terms("공동구매 어떻게 됐어?") == ["공동구매"]
+    # A one-letter stem keeps the whole word.
+    assert terms("역할 기한") == ["기한", "역할"]
 
 
 class FakeReply:
@@ -335,3 +340,109 @@ def test_files_covering_more_of_the_question_rank_before_title_matches(knowledge
         assert ranked == [minutes, form]
         # With the same coverage, the title match still comes first.
         assert [item["document_id"] for item in ask(client, "학생간부 선거")["results"]][0] == form
+
+
+class SearchingModel(FakeSummarizer):
+    """A fake model that also suggests search words and orders candidates."""
+
+    def __init__(self, words=None, order=None):
+        super().__init__(None)
+        self.words, self.order, self.seen = words, order, []
+
+    def expand(self, question, keywords):
+        return self.words
+
+    def rerank(self, question, files):
+        self.seen.append(files)
+        return self.order(files) if callable(self.order) else self.order
+
+
+def test_model_suggested_words_find_files_that_use_other_words(knowledge):
+    path, clock = knowledge
+    model = SearchingModel(words=["회계", "결산", "예산", "x"])
+    with TestClient(create_app(path, lambda: clock[0], ai_client=model), headers=ORIGIN) as client:
+        sign_in(client)
+        ledger = upload(
+            client,
+            "2026학년도 1학기 회계 결산입니다. 행사비 지출 합계를 정리했습니다.".encode(),
+            metadata=metadata(title="1학기 회계 결산 보고"),
+        )
+        plan = upload(
+            client, "올해 예산 계획 초안입니다.".encode(), metadata=metadata(title="예산 계획 초안")
+        )
+        found = ask(client, "예산 쓴 내역 있어?")
+        # The question's own word still wins; the suggested words add the ledger after it.
+        assert found["extra_terms"] == ["결산", "회계"]
+        assert [item["document_id"] for item in found["results"]] == [plan, ledger]
+        assert any("회계" in snippet for snippet in found["results"][1]["snippets"])
+
+    # Without the model the ledger, which never says 예산, is not found.
+    with TestClient(create_app(path, lambda: clock[0]), headers=ORIGIN) as client:
+        sign_in(client)
+        assert [item["document_id"] for item in ask(client, "예산 쓴 내역 있어?")["results"]] == [plan]
+
+
+def test_model_orders_candidates_but_never_sees_excluded_text_or_unreadable_files(knowledge):
+    path, clock = knowledge
+    model = SearchingModel(order=lambda files: [len(files), 99, True, len(files)])
+    with TestClient(create_app(path, lambda: clock[0], ai_client=model), headers=ORIGIN) as client:
+        sign_in(client)
+        first = upload(
+            client,
+            "축제 부스 안내: 부스는 개막 5일 전까지 신청하고 축제 당일 설치합니다.".encode(),
+            metadata=metadata(title="축제 부스 안내"),
+        )
+        receipt = upload(
+            client,
+            "축제 부스 영수증 금액 합계와 결제 내역을 정리한 자료입니다.".encode(),
+            metadata=metadata(title="축제 영수증"),
+        )
+        found = ask(client, "축제 부스")
+        assert found["ranking"] == "model"
+        # The last candidate was moved to the top; unknown ids, booleans and repeats are ignored.
+        assert found["results"][0]["title"] == model.seen[0][-1]["title"] and len(found["results"]) == 2
+        files = {item["title"]: item for item in model.seen[0]}
+        assert files["축제 영수증"]["excerpt"] == "" and "부스" in files["축제 부스 안내"]["excerpt"]
+        assert {first, receipt} == {item["document_id"] for item in found["results"]}
+
+        # A model that answers slowly cannot reveal a file trashed meanwhile.
+        def trash_first(files):
+            conn = connect(path)
+            try:
+                conn.execute("UPDATE documents SET deleted_at=? WHERE id=?", (stamp(clock[0]), first))
+            finally:
+                conn.close()
+            return [1, 2]
+
+        model.order = trash_first
+        assert [item["document_id"] for item in ask(client, "축제 부스")["results"]] == [receipt]
+
+        model.order = None  # the model failed: keyword order stands
+        assert ask(client, "축제 부스")["ranking"] == "keyword"
+
+
+def test_school_llm_expand_and_rerank_requests_and_reply_checks(monkeypatch):
+    calls = []
+    replies = iter(
+        [
+            FakeCompletion('{"terms": ["회계", "결산"]}'),
+            FakeCompletion('{"terms": "회계"}'),
+            FakeCompletion('{"order": [2, 2, true, 7, 1]}'),
+            FakeCompletion('{"order": "2"}'),
+        ]
+    )
+
+    def post(url, **options):
+        calls.append(options["json"])
+        return next(replies)
+
+    monkeypatch.setattr(httpx, "post", post)
+    model = SchoolLlmSummarizer("https://llm.example/v1", "m", "synthetic")
+    assert model.expand("예산 내역", ["예산", "내역"]) == ["회계", "결산"]
+    assert calls[0]["response_format"]["json_schema"]["name"] == "search_terms"
+    assert "quoted data" in calls[0]["messages"][0]["content"]
+    assert model.expand("예산 내역", ["예산"]) is None
+    files = [{"id": 1, "title": "a", "excerpt": ""}, {"id": 2, "title": "b", "excerpt": ""}]
+    assert model.rerank("질문", files) == [2, 1]
+    assert calls[2]["response_format"]["json_schema"]["name"] == "ranking"
+    assert model.rerank("질문", files) is None

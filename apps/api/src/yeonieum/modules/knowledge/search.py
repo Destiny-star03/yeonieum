@@ -11,7 +11,7 @@ SENSITIVE_LABEL = re.compile(r"개인\s*정보|영수증|개별\s*지출|지출\
 STOP_WORDS = set(
     """관련 대해 대한 알려 주세요 알려줘 알려주세요 어떻게 언제 어디 무엇 무슨 어떤 얼마 하나요 있나요 있어
     있어요 있니 있는지 있을까 있나 없어 없나요 뭔가요 뭐야 뭐 하면 해야 좀 자료 자료가 파일 문서 내용 요약
-    요약해 요약해줘 찾아 찾아줘 보여 보여줘 정리 정리해줘 혹시 그거 이거 저거 the is are how what when where""".split()
+    요약해 요약해줘 찾아 찾아줘 보여 보여줘 정리 정리해줘 혹시 그거 이거 저거 됐어 했어 됐나 the is are how what when where""".split()
 )
 PARTICLES = re.compile(
     r"(에서부터|으로는|에서는|에게서|까지는|이라는|라는|부터|에서|으로|에게|까지|처럼|보다|에는|이랑|랑|은|는|이|가|을|를|에|와|과|도|의|로)$"
@@ -20,7 +20,9 @@ PARTICLES = re.compile(
 
 # Question endings: "신청하나요" should search for "신청".
 ENDINGS = re.compile(
-    r"(하나요|합니까|하려면|해야|하면|하는|하나|해요|인가요|인지|이에요|예요|나요|까요|가요|했나요|됐나요|되나요)$"
+    r"(하나요|합니까|하려면|해야|하면|하는|하나|해요|인가요|인지|이에요|예요|나요|까요|가요|했나요|됐나요|되나요"
+    # "등록할", "필요한", "확정된": a stem of two or more letters stays (strip() keeps "역할", "기한").
+    r"|했어|해줘|할|한|된)$"
 )
 
 
@@ -43,31 +45,46 @@ def sensitive(row):
     return bool(SENSITIVE_LABEL.search(normalize(f"{row['title']} {row['category']} {row['filename']}")))
 
 
-def score(row, body, keywords):
-    """(terms covered, weight) or None. A file covering more of the question's terms ranks first,
-    wherever they appear: a form titled "학생간부 선거" must not outrank the minutes that actually
-    give the "선거 일정". Among equal coverage, title hits weigh most, then the library labels,
-    then how often the body mentions a term."""
+def score(row, body, keywords, extra=()):
+    """(question terms covered, extra terms covered, weight) or None.
+
+    A file covering more of the question's own terms ranks first, wherever they appear: a form
+    titled "학생간부 선거" must not outrank the minutes that actually give the "선거 일정". Extra
+    terms are the model's suggestions (예산 -> 회계, 지출): they let a file that uses other words be
+    found, but never put it ahead of one that matches the question itself. Among equal coverage,
+    title hits weigh most, then the library labels, then how often the body mentions a term."""
     title = normalize(f"{row['title']} {row['filename'].rsplit('.', 1)[0]}").casefold()
     labels = normalize(
         " ".join(row[key] or "" for key in ("category", "event", "description", "folder_name", "org_name"))
     ).casefold()
-    total, hits = 0, set()
-    for term in keywords:
-        weight = min(len(term), 6)
+
+    def weigh(term, factor):
+        weight, points, hit = min(len(term), 6) * factor, 0, False
         if term in title:
-            total += 8 * weight
-            hits.add(term)
+            points, hit = 8 * weight, True
         elif term in labels:
-            total += 4 * weight
-            hits.add(term)
+            points, hit = 4 * weight, True
         if count := body.count(term):
-            total += weight * min(count, 5)
-            hits.add(term)
+            points, hit = points + weight * min(count, 5), True
+        return points, hit
+
+    total, own, found = 0, 0, 0
+    for term in keywords:
+        points, hit = weigh(term, 2)
+        total, own = total + points, own + hit
+    for term in extra:
+        points, hit = weigh(term, 1)
+        total, found = total + points, found + hit
     # A broad topic word alone is not evidence for a request with several specific terms.
-    if not hits or (len(keywords) >= 3 and len(hits) < 2):
+    if not own + found or (len(keywords) >= 3 and own + found < 2):
         return None
-    return len(hits), total
+    return own, found, total
+
+
+def extra_terms(words, keywords):
+    """The model's suggested words, cleaned like a question and without the question's own."""
+    cleaned = terms(" ".join(word for word in words if isinstance(word, str) and len(word) <= 20))
+    return [word for word in cleaned if word not in keywords and len(word) <= 10][:5]
 
 
 def clip(text, limit):
