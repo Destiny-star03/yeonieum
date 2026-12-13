@@ -207,7 +207,7 @@ def create_app(
     # C-42 everywhere. The summary model is the school LLM server (C-43).
     install_knowledge_routes(app, db, actor, now, document_store, summarizer, ai_reason)
     install_budget_routes(app, db, actor, now, FileStore(evidence_root, s3_client, bucket, "evidence"))
-    install_handover_routes(app, db, actor, now)
+    install_handover_routes(app, db, actor, now, document_store)
     install_calendar_routes(app, db, actor, now)
     install_notification_routes(app, db, actor, now)
     install_external_routes(app, db, actor, now, external)

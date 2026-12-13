@@ -647,23 +647,37 @@ test("예산 편성·지출·증빙·검토와 인수자 확인을 화면에서 
     .getByRole("searchbox", { name: "결의서 검색" })
     .fill("없는 결의서");
   await expect(page.getByText("조건에 맞는 결의서가 없습니다.")).toBeVisible();
+  // C-44: the handover is written and sent like a letter, then read and checked.
   await page.getByRole("button", { name: "인수인계", exact: true }).click();
-  const create = page
-    .locator("form")
-    .filter({ has: page.getByRole("button", { name: "묶음 만들기" }) });
-  await create.getByLabel("인계자").selectOption(chair.id);
-  await create.getByLabel("인수자").selectOption(vice.id);
-  await create.getByLabel("제목").fill("가상 업무 승계");
-  await create.getByRole("button", { name: "묶음 만들기" }).click();
-  const item = page
-    .locator("form")
-    .filter({ has: page.getByRole("button", { name: "항목 추가" }) });
-  await item.getByLabel("항목 설명").fill("가상 행사 자료 확인");
-  await item.getByRole("button", { name: "항목 추가" }).click();
+  await page.getByRole("button", { name: "새 인수인계 쓰기" }).click();
+  const compose = page.getByRole("form", { name: "새 인수인계" });
+  if (await compose.getByLabel("단체").count())
+    await compose.getByLabel("단체").selectOption({ label: "학과협의회" });
+  if (await compose.getByLabel("보내는 사람").count())
+    await compose.getByLabel("보내는 사람").selectOption(chair.id);
+  await compose.getByLabel("받는 사람").selectOption(vice.id);
+  await compose.getByLabel("제목").fill("가상 업무 승계");
+  await compose.getByLabel("내용").fill("남은 행사 자료를 확인해 주세요.");
+  await compose.getByLabel("할 일 입력").fill("가상 행사 자료 확인");
+  await compose.getByRole("button", { name: "추가", exact: true }).click();
+  await compose.getByRole("button", { name: "보내기" }).click();
+  await expect(page.getByText("인수인계를 보냈습니다.")).toBeVisible();
+  await expect(
+    page.getByRole("article", { name: "가상 업무 승계" }).getByText("확인 0/1"),
+  ).toBeVisible();
   await switchAccount(page, "student-vice");
   await page.getByRole("button", { name: "인수인계", exact: true }).click();
-  await page.getByRole("button", { name: /가상 업무 승계/ }).click();
-  await page.getByRole("button", { name: "확인했습니다" }).click();
+  const inbox = page.getByRole("region", { name: "받은 인수인계 목록" });
+  await inbox.getByRole("button", { name: /읽지 않음 가상 업무 승계/ }).click();
+  const letter = page.getByRole("article", { name: "가상 업무 승계" });
+  await expect(
+    letter.getByText("남은 행사 자료를 확인해 주세요."),
+  ).toBeVisible();
+  await expect(inbox.getByRole("button", { name: /읽지 않음/ })).toHaveCount(0);
+  await letter
+    .getByRole("button", { name: "가상 행사 자료 확인 확인" })
+    .click();
+  await expect(letter.getByText(/확인함/)).toBeVisible();
   await page.getByRole("button", { name: "인수인계 완료" }).click();
   await expect(page.getByText("인수인계를 완료했습니다.")).toBeVisible();
 });

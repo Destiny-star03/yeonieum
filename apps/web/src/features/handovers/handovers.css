@@ -1,61 +1,439 @@
-.handover-page {
+/* 인수인계 as a mailbox: boxes | letters | reader. */
+.handover-mail {
+  display: grid;
+  grid-template-columns: 200px minmax(240px, 320px) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+/* The app-wide nav rules (column, 19px buttons) are for the sidebar; reset them here. */
+.handover-boxes {
+  display: grid;
+  gap: 4px;
+}
+.handover-boxes > button {
+  flex: 0 1 auto;
+  padding: 11px 14px;
+  font-size: 15px;
+}
+.handover-boxes .primary {
+  margin-bottom: 10px;
+}
+.handover-boxes > button:not(.primary) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-weight: 600;
+  color: var(--ink);
+}
+.handover-boxes > button:not(.primary):hover {
+  background: var(--soft);
+}
+.handover-boxes > button[aria-current="true"] {
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--primary);
+}
+.handover-boxes small {
+  min-width: 24px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 13px;
+  text-align: center;
+}
+.handover-boxes small.is-total {
+  background: transparent;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.handover-list-pane,
+.handover-reader > .handover-letter,
+.handover-reader > .handover-compose,
+.handover-reader-empty {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-width: 0;
+}
+.handover-list-pane ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.handover-list-pane li + li {
+  border-top: 1px solid var(--soft);
+}
+.handover-list-pane li > button {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+  font-weight: 400;
+  color: var(--ink);
+}
+.handover-list-pane li:first-child > button {
+  border-radius: 12px 12px 0 0;
+}
+.handover-list-pane li:last-child > button {
+  border-radius: 0 0 12px 12px;
+}
+.handover-list-pane li > button:hover {
+  background: var(--canvas);
+}
+.handover-list-pane li > button[aria-current="true"] {
+  background: var(--soft);
+}
+.handover-row-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+.handover-row-top time,
+.handover-list-pane small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.handover-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Unread letters: bold title and a primary mark on the edge, as in a mail client. */
+.handover-list-pane button.is-unread {
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+.handover-list-pane button.is-unread .handover-row-title,
+.handover-list-pane button.is-unread strong {
+  font-weight: 700;
+}
+
+.handover-reader {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  scroll-margin-top: 16px;
+}
+.handover-reader-empty {
+  padding: 48px 24px;
+  text-align: center;
+}
+.handover-reader-empty p:first-child {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.handover-letter {
+  padding: 24px;
   display: grid;
   gap: 20px;
 }
-.handover-page > .panel > label {
+.handover-letter header {
   display: grid;
   gap: 6px;
-  max-width: 320px;
-  margin-top: 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--soft);
 }
-.handover-page .error,
-.handover-page .success {
-  margin-top: 20px;
+.handover-letter h2 {
+  font-size: 22px;
+  letter-spacing: -0.02em;
 }
-.handover-form {
+.handover-letter h3,
+.handover-compose h3 {
+  font-size: 15px;
+  margin-bottom: 10px;
+}
+.handover-route {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.handover-route span[aria-hidden] {
+  color: var(--muted);
+}
+.handover-status {
+  justify-self: start;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+.handover-status.is-done {
+  background: var(--primary);
+  color: #fff;
+}
+.handover-message {
+  white-space: pre-wrap;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.handover-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--soft);
+  border-radius: 10px;
+}
+.handover-items li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 14px;
+}
+.handover-items li + li {
+  border-top: 1px solid var(--soft);
+}
+.handover-item-text {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  /* With little room the actions move to their own line instead of covering the name. */
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.handover-item-text strong {
+  overflow-wrap: anywhere;
+}
+.handover-item-text small {
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.handover-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-left: auto;
+  font-size: 14px;
+}
+.handover-item-actions a,
+.handover-link {
+  color: var(--primary);
+  text-decoration: underline;
+  font-size: 14px;
+}
+.handover-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-weight: 500;
+  min-height: auto;
+}
+.handover-checked {
+  color: var(--primary);
+  font-weight: 600;
+}
+.handover-pending {
+  color: var(--muted);
+}
+.handover-letter-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  margin-top: 18px;
-  align-items: end;
+  padding-top: 16px;
+  border-top: 1px solid var(--soft);
 }
-.handover-form label {
+.handover-back {
+  display: none;
+  justify-self: start;
+}
+
+.handover-compose {
+  padding: 24px;
+  display: grid;
+  gap: 20px;
+}
+.handover-compose h2 {
+  font-size: 22px;
+}
+.handover-compose-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+.handover-compose-fields label {
   display: grid;
   gap: 6px;
 }
-.handover-form .wide,
-.handover-form h3 {
+.handover-compose-fields .wide {
   grid-column: 1 / -1;
 }
-.handover-form .check {
+.handover-compose textarea {
+  resize: vertical;
+  min-height: 140px;
+  line-height: 1.7;
+}
+.handover-attach {
+  border-top: 1px solid var(--soft);
+  padding-top: 16px;
+}
+.handover-attach-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.handover-attach-head h3 {
+  margin: 0;
+}
+.handover-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+.handover-chips li {
   display: flex;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
+  padding: 4px 4px 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--canvas);
 }
-.handover-list {
+.handover-chips span:not(.file-type-badge) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.handover-chips button,
+.handover-task-list button {
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.handover-picker {
   display: grid;
   gap: 10px;
-  margin: 18px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
 }
-.handover-list > * {
-  border: 1px solid #e8edf2;
-  border-radius: 12px;
-  padding: 14px;
-  text-align: left;
+.handover-picker ul {
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.handover-picker label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.handover-picker label:hover {
+  background: var(--canvas);
+}
+.handover-picker label > span {
+  display: grid;
+  min-width: 0;
+}
+.handover-picker small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.handover-task-list {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
   display: grid;
   gap: 6px;
-  width: 100%;
 }
-.handover-list span,
-.handover-list small {
-  color: #586473;
+.handover-task-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 4px 6px 12px;
+  border: 1px solid var(--soft);
+  border-radius: 8px;
 }
-.handover-list button.active {
-  background: #f5f7f9;
-  border-color: #d3dae2;
+.handover-task-list li > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-@media (max-width: 600px) {
-  .handover-form {
-    grid-template-columns: 1fr;
+.handover-task-list label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--muted);
+}
+/* Global inputs are full-width 46px fields; a checkbox here is a plain box. */
+.handover-picker input[type="checkbox"],
+.handover-task-list input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+.handover-task-add {
+  display: flex;
+  gap: 8px;
+}
+.handover-task-add input {
+  flex: 1;
+  min-width: 0;
+}
+.handover-compose-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 1360px) {
+  .handover-mail {
+    grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  }
+  .handover-boxes {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .handover-boxes .primary {
+    margin: 0 8px 0 0;
+  }
+}
+@media (max-width: 760px) {
+  .handover-mail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .handover-back {
+    display: inline-flex;
+  }
+  .handover-letter,
+  .handover-compose {
+    padding: 18px;
   }
 }

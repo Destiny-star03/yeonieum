@@ -101,6 +101,8 @@ export default function Portal() {
     null,
   );
   const [scopeId, setScopeId] = useState("");
+  // Received handovers not opened yet, for the sidebar badge.
+  const [handoverUnread, setHandoverUnread] = useState(0);
   // Local invitation links of accounts still waiting to confirm, by user id.
   const [invites, setInvites] = useState<Map<string, string>>(() => new Map());
   const [history, setHistory] = useState<Audit[]>([]),
@@ -126,6 +128,20 @@ export default function Portal() {
   }
   const registration = useRef<HTMLDialogElement>(null),
     revocation = useRef<HTMLDialogElement>(null);
+  // The handover badge follows the account and refreshes when the user moves between tabs.
+  const userId = user?.id;
+  const hasWorkspace = Boolean(workspace);
+  useEffect(() => {
+    if (!userId || !hasWorkspace) return;
+    let alive = true;
+    api<{ count: number }>("/handovers/unread")
+      .then((value) => alive && setHandoverUnread(value.count))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [userId, hasWorkspace, tab]);
+
   useEffect(() => {
     if (!workspace) return;
     if (
@@ -520,6 +536,7 @@ export default function Portal() {
       user={user}
       tab={tab}
       canAudit={canAudit}
+      handoverUnread={handoverUnread}
       sectionNavigationRef={setSectionNavigation}
       onNavigate={navigate}
       onActivity={() => void activity()}
@@ -593,7 +610,16 @@ export default function Portal() {
             }}
           />
         )}
-        {tab === "handovers" && <HandoverWorkspace user={user} />}
+        {tab === "handovers" && (
+          <HandoverWorkspace
+            user={user}
+            onUnreadChange={setHandoverUnread}
+            onOpenDocument={(id) => {
+              navigate("documents");
+              setNotification({ kind: "document", id });
+            }}
+          />
+        )}
         {tab === "overview" && (
           <Dashboard
             workspace={workspace}

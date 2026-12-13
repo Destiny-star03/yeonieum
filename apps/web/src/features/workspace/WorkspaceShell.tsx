@@ -11,6 +11,7 @@ type Props = {
   user: Person;
   tab: string;
   canAudit: boolean;
+  handoverUnread: number;
   sectionNavigationRef: Ref<HTMLDivElement>;
   onNavigate: (tab: string) => void;
   onActivity: () => void;
@@ -42,6 +43,7 @@ export default function WorkspaceShell({
   user,
   tab,
   canAudit,
+  handoverUnread,
   sectionNavigationRef,
   onNavigate,
   onActivity,
@@ -148,6 +150,12 @@ export default function WorkspaceShell({
                   >
                     <WorkspaceIcon name={item.id} />
                     <span className="workspace-nav-text">{item.label}</span>
+                    {item.id === "handovers" && handoverUnread > 0 && (
+                      // The inbox reads the count out; the menu keeps its plain name.
+                      <small className="workspace-nav-count" aria-hidden="true">
+                        {handoverUnread}
+                      </small>
+                    )}
                     {item.id === "roles" && (
                       <small className="workspace-nav-count">
                         {workspace.users.length}

@@ -112,6 +112,13 @@ def connect(database):
         conn.execute("ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1")
     if "request_id" not in {r[1] for r in conn.execute("PRAGMA table_info(expenses)")}:
         conn.execute("ALTER TABLE expenses ADD COLUMN request_id TEXT")
+    handover_columns = {r[1] for r in conn.execute("PRAGMA table_info(handovers)")}
+    if "message" not in handover_columns:
+        conn.execute("ALTER TABLE handovers ADD COLUMN message TEXT NOT NULL DEFAULT ''")
+    if "read_at" not in handover_columns:
+        conn.execute("ALTER TABLE handovers ADD COLUMN read_at TEXT")
+    if "version" not in {r[1] for r in conn.execute("PRAGMA table_info(handover_items)")}:
+        conn.execute("ALTER TABLE handover_items ADD COLUMN version INTEGER")
     conn.execute(EXPENSE_REQUEST_INDEX)
     return conn
 
@@ -130,6 +137,9 @@ def initialize(conn):
             "ALTER TABLE document_folders ADD COLUMN IF NOT EXISTS color TEXT NOT NULL DEFAULT 'blue'"
         )
         conn.execute("ALTER TABLE documents ADD COLUMN IF NOT EXISTS purged_at TEXT")
+        conn.execute("ALTER TABLE handovers ADD COLUMN IF NOT EXISTS message TEXT NOT NULL DEFAULT ''")
+        conn.execute("ALTER TABLE handovers ADD COLUMN IF NOT EXISTS read_at TEXT")
+        conn.execute("ALTER TABLE handover_items ADD COLUMN IF NOT EXISTS version INTEGER")
         conn.execute(
             "ALTER TABLE expenses ADD COLUMN IF NOT EXISTS posting_order BIGINT GENERATED ALWAYS AS IDENTITY"
         )
