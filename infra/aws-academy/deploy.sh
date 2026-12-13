@@ -22,6 +22,16 @@ if [[ ! -f $configuration || ! -s $password || $(stat -c '%u:%a' "$password") !=
   echo 'Configure sandbox.env and the app password file (owner 10001, mode 0400) first.' >&2
   exit 2
 fi
+# C-45: the SMTP password for school-mail sign-up is optional; without it that sign-up stays off.
+smtp_password=/etc/yeonieum/smtp-password
+smtp_mount=()
+if [[ -e $smtp_password ]]; then
+  if [[ ! -s $smtp_password || $(stat -c '%u:%a' "$smtp_password") != 10001:400 ]]; then
+    echo 'The SMTP password file must be non-empty, owner 10001, mode 0400.' >&2
+    exit 2
+  fi
+  smtp_mount=(--mount "type=bind,src=$smtp_password,dst=/run/secrets/smtp-password,readonly")
+fi
 origin=$(sed -n 's/^YEONIEUM_PUBLIC_ORIGIN=//p' "$configuration")
 region=$(sed -n 's/^AWS_REGION=//p' "$configuration")
 if [[ ! $origin =~ ^https://[a-z0-9.-]+$ || ! $region =~ ^[a-z]{2}(-[a-z]+)+-[0-9]+$ ]]; then
@@ -64,6 +74,7 @@ start_release() {
   docker run --detach --pull=never --name "$api_name" --restart unless-stopped --log-driver local \
     --network "$network" --env-file "$configuration" --env YEONIEUM_MODE=sandbox \
     --mount "type=bind,src=$password,dst=/run/secrets/rds-password,readonly" \
+    "${smtp_mount[@]}" \
     "$api_image_id" >/dev/null || return 1
   docker run --detach --pull=never --name "$web_name" --restart unless-stopped --log-driver local \
     --network "$network" --publish 8080:8080 --env "YEONIEUM_PUBLIC_HOST=${origin#https://}" \

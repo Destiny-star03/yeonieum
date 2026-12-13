@@ -419,7 +419,17 @@ VPC Link를 처음 만들면 `AWSServiceRoleForAPIGateway`가 자동 생성된�
 | 종료 | `yeonieum-compute` 삭제(NAT·ALB·EC2 과금 중지) → RDS 중지 → 랩 종료 |
 | 보존 | RDS 스냅샷과 S3 버전은 base에 남는다. 공개 주소(`SiteOrigin`)는 base의 API ID라 바뀌지 않는다 |
 
+#### 학교 메일 인증 가입 설정 (C-45, 선택)
+
+랩은 Amazon SES를 거부하므로 전용 발송 계정(예: Gmail, 2단계 인증 후 ‘앱 비밀번호’ 발급)의 SMTP를 쓴다. 비밀번호는 템플릿 매개변수에 넣지 않는다.
+
+1. 앱 비밀번호를 Git 밖 임시 파일에 한 줄로 저장한 뒤 비밀로 만든다(파일은 바로 지운다). `aws secretsmanager create-secret --name yeonieum/smtp-password --secret-string file://<임시 파일>`
+2. compute를 만들거나 업데이트할 때 `SmtpHost=smtp.gmail.com`, `SmtpPort=587`, `SmtpUsername=<발송 계정 주소>`, `SmtpPasswordSecret=yeonieum/smtp-password`를 더한다. 새 EC2가 부팅 때 비밀을 읽어 `/etc/yeonieum/smtp-password`(소유 10001, 0400)로 쓰고 설치 스크립트가 컨테이너에 읽기 전용으로 붙인다.
+3. 이 기능은 2026-12-13 이후 릴리스(설치 스크립트 포함)부터 들어 있다. 매개변수를 비우면 메일 가입 버튼이 숨고 초대 코드 가입만 남는다. 실제 발송은 계정 설정 뒤 랩에서 확인한다.
+
 #### 다음 세션 재개 명령 (2026-12-11 종료 기준)
+
+> **2026-12-13 갱신**: 사용자 승인으로 RDS를 시작하고 릴리스 `bd6a746…`(CI 산출물 `aws-academy-bd6a746…`, 체크섬 확인)을 릴리스 버킷에 올린 뒤 `yeonieum-compute`를 생성했다. HTTPS `/api/health`가 `{"status":"ok","mode":"sandbox","database":"postgresql"}`를 반환했고 ALB 대상 1대가 healthy가 됐다. 새 경로(`/api/handovers/mailbox`, `/api/knowledge/status`)는 로그인 전 401, 웹 묶음에 새 화면이 들어 있음을 확인했다. 아래 명령은 이 릴리스 값으로 바꿨다. 학교 LLM 키는 AWS에 넣지 않았으므로 AI 자료 찾기는 발췌 요약으로 동작한다. 이전 릴리스 `94433fb8…`는 롤백용으로 버킷에 남아 있다.
 
 2026-12-11 11:44 UTC에 `yeonieum-compute`를 삭제하고 RDS를 `stopped`로 만들었다. 남은 것은 base 스택(VPC·게이트웨이 엔드포인트·RDS 저장소·S3·DynamoDB·SNS·SQS·비밀 2개·HTTP API)뿐이고, EC2·NAT·EIP·ALB·VPC Link·EBS는 0개로 확인했다. 큐 4개는 모두 비어 있다. RDS는 **2026-12-18 11:44 UTC 무렵 자동으로 다시 시작**되므로 그 전에 세션이 없다면 랩을 켜서 다시 중지한다.
 
@@ -432,8 +442,8 @@ aws cloudformation create-stack --stack-name yeonieum-compute \
   --template-body file://infra/aws-academy/learner-lab/compute.yaml \
   --on-failure DO_NOTHING \
   --parameters ParameterKey=BaseStackName,ParameterValue=yeonieum-base \
-    ParameterKey=ReleaseId,ParameterValue=94433fb822978a962476509573765f356883332c90efd96b034547192ceb6219 \
-    ParameterKey=ImagesSha256,ParameterValue=ded9b79be2a36d870c5940f24834fc57bd62e6641fd03796098498cdbf5f774c \
+    ParameterKey=ReleaseId,ParameterValue=bd6a746dc6621af0865edb9560ee58d528c994f1 \
+    ParameterKey=ImagesSha256,ParameterValue=3feb7e25d1150e48ea5c583c96f07187e5b2eacc92bc3b1c1ba434ce5593b213 \
     ParameterKey=InstallerSha256,ParameterValue=779c382b1cb82ab51b1c2325d9f24412078a139db60d34a046a60adc10072b30
 aws cloudformation wait stack-create-complete --stack-name yeonieum-compute
 ```

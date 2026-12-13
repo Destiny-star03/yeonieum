@@ -1072,6 +1072,47 @@ dialog form > p {
   align-self: flex-start;
   margin: -8px 0 -4px -7px;
 }
+/* Sign-up choices under the form: school mail first, invitation code after it. */
+.login-switch {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 12px;
+}
+.login-switch .text-button {
+  margin: 0 0 0 -7px;
+}
+.email-field {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.email-field:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.email-field input {
+  border: 0;
+  outline: 0;
+  min-width: 0;
+  flex: 1;
+}
+.email-field span {
+  padding-right: 12px;
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.email-signup small[role="status"] {
+  line-height: 1.6;
+}
+.signup-email {
+  color: var(--muted);
+  font-weight: 500;
+}
 .login-card .text-button:hover:not(:disabled) {
   color: var(--ink);
   filter: none;

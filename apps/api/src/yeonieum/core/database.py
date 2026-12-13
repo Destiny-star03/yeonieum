@@ -55,6 +55,11 @@ CREATE TABLE IF NOT EXISTS sandbox_signup_codes (
  id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, purpose TEXT NOT NULL CHECK(purpose IN ('teacher','member')),
  created_by TEXT NOT NULL REFERENCES users(id), expires_at TEXT NOT NULL, used_at TEXT, revoked_at TEXT
 );
+CREATE TABLE IF NOT EXISTS email_verifications (
+ id TEXT PRIMARY KEY, email TEXT NOT NULL, salt TEXT NOT NULL, code_hash TEXT NOT NULL,
+ created_at TEXT NOT NULL, expires_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, used_at TEXT
+);
+CREATE INDEX IF NOT EXISTS email_verification_lookup ON email_verifications(email, created_at);
 CREATE TABLE IF NOT EXISTS invitations (
  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), created_by TEXT NOT NULL REFERENCES users(id),
  token_hash TEXT NOT NULL UNIQUE, expires_at TEXT NOT NULL, created_at TEXT NOT NULL, used_at TEXT, revoked_at TEXT

@@ -9,9 +9,12 @@ type SignupQueue = {
     id: string;
     name: string;
     identifier: string;
+    email: string;
     approved: number;
   }[];
 };
+type MailStatus = { enabled: boolean; domain: string; reason: string };
+type Mode = "login" | "email" | "invite";
 
 export function SignupManagement({
   units = [],
@@ -103,6 +106,9 @@ export function SignupManagement({
             <div key={account.id} className="assignment">
               <strong>
                 {account.name} · {account.identifier}
+                {account.email && (
+                  <small className="signup-email"> · {account.email}</small>
+                )}
               </strong>
               {teacherAccounts ? (
                 <button
@@ -185,10 +191,27 @@ export function SandboxAccess({
   onLogin: (event: FormEvent<HTMLFormElement>) => Promise<void>;
   onLogout: () => Promise<void>;
 }) {
-  const [registering, setRegistering] = useState(false);
+  const [mode, setMode] = useState<Mode>("login");
   const [sending, setSending] = useState(false);
   const [signupError, setSignupError] = useState("");
   const [notice, setNotice] = useState("");
+  const [mail, setMail] = useState<MailStatus | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    api<MailStatus>("/auth/signup/email")
+      .then((value) => alive && setMail(value))
+      .catch(() => alive && setMail(null));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  function switchTo(next: Mode) {
+    setMode(next);
+    setNotice("");
+    setSignupError("");
+  }
 
   async function signup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -197,7 +220,7 @@ export function SandboxAccess({
     setSending(true);
     try {
       await api("/auth/signup", { ...data, code: String(data.code).trim() });
-      setRegistering(false);
+      setMode("login");
       setNotice("가입했습니다. 로그인 후 승인 상태를 확인할 수 있습니다.");
     } catch (e) {
       setSignupError((e as Error).message);
@@ -255,68 +278,277 @@ export function SandboxAccess({
           height="64"
         />
         <h2 id="login-title">
-          {registering ? "초대 코드로 회원가입" : "연이음 로그인"}
+          {mode === "email"
+            ? "학교 메일로 회원가입"
+            : mode === "invite"
+              ? "초대 코드로 회원가입"
+              : "연이음 로그인"}
         </h2>
-        <p className="login-lede">학생자치기구의 기록과 업무를 잇는 공간</p>
-        <form
-          key={String(registering)}
-          onSubmit={registering ? signup : onLogin}
-        >
-          {registering && (
+        <p className="login-lede">
+          {mode === "email"
+            ? "학교 메일 인증 뒤 담당 선생님이 승인하면 이용할 수 있습니다."
+            : "학생자치기구의 기록과 업무를 잇는 공간"}
+        </p>
+        {mode === "email" && mail ? (
+          <EmailSignup
+            domain={mail.domain}
+            onDone={() => {
+              setMode("login");
+              setNotice(
+                "가입 신청을 마쳤습니다. 담당 선생님이 승인하면 학번으로 로그인할 수 있습니다.",
+              );
+            }}
+          />
+        ) : (
+          <form key={mode} onSubmit={mode === "invite" ? signup : onLogin}>
+            {mode === "invite" && (
+              <label>
+                초대 코드
+                <input name="code" autoComplete="off" required />
+              </label>
+            )}
+            {mode === "invite" && (
+              <label>
+                표시 이름
+                <input name="name" maxLength={60} required />
+              </label>
+            )}
             <label>
-              초대 코드
-              <input name="code" autoComplete="off" required />
+              아이디
+              <input name="identifier" autoComplete="username" required />
             </label>
-          )}
-          {registering && (
             <label>
-              표시 이름
-              <input name="name" maxLength={60} required />
+              비밀번호
+              <input
+                name="password"
+                type="password"
+                autoComplete={
+                  mode === "invite" ? "new-password" : "current-password"
+                }
+                minLength={mode === "invite" ? 12 : 1}
+                maxLength={128}
+                required
+              />
             </label>
+            {mode === "invite" && (
+              <small>
+                비밀번호는 숫자와 특수문자를 포함해 12자 이상으로 정해 주세요.
+              </small>
+            )}
+            <button className="primary" disabled={busy || sending}>
+              {mode === "invite" ? "회원가입" : "로그인"}
+            </button>
+          </form>
+        )}
+        <div className="login-switch">
+          {mode === "login" ? (
+            <>
+              {mail?.enabled && (
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={busy}
+                  onClick={() => switchTo("email")}
+                >
+                  학교 메일로 회원가입
+                </button>
+              )}
+              <button
+                type="button"
+                className="text-button"
+                disabled={busy}
+                onClick={() => switchTo("invite")}
+              >
+                초대 코드로 가입하기
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="text-button"
+              disabled={sending}
+              onClick={() => switchTo("login")}
+            >
+              로그인으로 돌아가기
+            </button>
           )}
+        </div>
+        {notice && <p role="status">{notice}</p>}
+        {(mode === "invite" ? signupError : mode === "login" ? error : "") && (
+          <p role="alert" className="error">
+            {mode === "invite" ? signupError : error}
+          </p>
+        )}
+      </section>
+    </main>
+  );
+}
+
+/** Two steps: get a six-digit code at the school address, then finish with it. */
+function EmailSignup({
+  domain,
+  onDone,
+}: {
+  domain: string;
+  onDone: () => void;
+}) {
+  const [local, setLocal] = useState("");
+  const [sentTo, setSentTo] = useState("");
+  const [wait, setWait] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [info, setInfo] = useState("");
+  const email = `${local.trim().toLowerCase()}@${domain}`;
+
+  useEffect(() => {
+    if (wait <= 0) return;
+    const timer = window.setTimeout(() => setWait(wait - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [wait]);
+
+  async function sendCode() {
+    setProblem("");
+    setInfo("");
+    setBusy(true);
+    try {
+      const result = await api<{ resend_after: number }>(
+        "/auth/signup/email/code",
+        { email },
+      );
+      setSentTo(email);
+      setWait(result.resend_after);
+      setInfo(
+        `${email}로 인증번호를 보냈습니다. 10분 안에 입력해 주세요. 메일이 오지 않으면 스팸함을 확인하거나, 이미 가입한 주소인지 확인해 주세요.`,
+      );
+    } catch (e) {
+      setProblem((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(event.currentTarget));
+    setProblem("");
+    if (data.password !== data.confirm) {
+      setProblem("비밀번호 확인이 일치하지 않습니다.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await api("/auth/signup/email", {
+        email: sentTo,
+        code: String(data.code).trim(),
+        name: data.name,
+        student_id: String(data.student_id).trim(),
+        password: data.password,
+      });
+      onDone();
+    } catch (e) {
+      setProblem((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="email-signup" onSubmit={submit}>
+      <label>
+        학교 메일
+        <span className="email-field">
+          <input
+            value={local}
+            onChange={(e) => {
+              // A pasted full address keeps only the part before @.
+              setLocal(e.target.value.split("@")[0]);
+              if (sentTo) setSentTo("");
+            }}
+            autoComplete="username"
+            inputMode="email"
+            maxLength={64}
+            pattern="[A-Za-z0-9][A-Za-z0-9._%+\-]*"
+            placeholder="학교 메일 아이디"
+            required
+          />
+          <span aria-hidden="true">@{domain}</span>
+        </span>
+      </label>
+      <button
+        type="button"
+        disabled={busy || !local.trim() || wait > 0}
+        onClick={() => void sendCode()}
+      >
+        {wait > 0
+          ? `인증번호 다시 받기 (${wait}초)`
+          : sentTo
+            ? "인증번호 다시 받기"
+            : "인증번호 받기"}
+      </button>
+      {info && <small role="status">{info}</small>}
+      {sentTo && (
+        <>
           <label>
-            아이디
-            <input name="identifier" autoComplete="username" required />
+            인증번호 6자리
+            <input
+              name="code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="\d{6}"
+              maxLength={6}
+              required
+            />
+          </label>
+          <label>
+            이름
+            <input name="name" maxLength={60} autoComplete="name" required />
+          </label>
+          <label>
+            학번 (로그인 아이디)
+            <input
+              name="student_id"
+              inputMode="numeric"
+              pattern="\d{8}"
+              maxLength={8}
+              placeholder="8자리 숫자"
+              required
+            />
           </label>
           <label>
             비밀번호
             <input
               name="password"
               type="password"
-              autoComplete={registering ? "new-password" : "current-password"}
-              minLength={registering ? 12 : 1}
+              autoComplete="new-password"
+              minLength={12}
               maxLength={128}
               required
             />
           </label>
-          {registering && (
-            <small>
-              비밀번호는 숫자와 특수문자를 포함해 12자 이상으로 정해 주세요.
-            </small>
-          )}
-          <button className="primary" disabled={busy || sending}>
-            {registering ? "회원가입" : "로그인"}
+          <label>
+            비밀번호 확인
+            <input
+              name="confirm"
+              type="password"
+              autoComplete="new-password"
+              minLength={12}
+              maxLength={128}
+              required
+            />
+          </label>
+          <small>
+            비밀번호는 숫자와 특수문자를 포함해 12자 이상으로 정해 주세요.
+          </small>
+          <button className="primary" disabled={busy}>
+            회원가입 신청
           </button>
-        </form>
-        <button
-          type="button"
-          className="text-button"
-          disabled={sending || busy}
-          onClick={() => {
-            setRegistering(!registering);
-            setNotice("");
-            setSignupError("");
-          }}
-        >
-          {registering ? "로그인으로 돌아가기" : "초대 코드로 가입하기"}
-        </button>
-        {notice && <p role="status">{notice}</p>}
-        {(registering ? signupError : error) && (
-          <p role="alert" className="error">
-            {registering ? signupError : error}
-          </p>
-        )}
-      </section>
-    </main>
+        </>
+      )}
+      {problem && (
+        <p role="alert" className="error">
+          {problem}
+        </p>
+      )}
+    </form>
   );
 }

@@ -34,7 +34,7 @@ from yeonieum.modules.access.schemas import Grant, Login, NewUser, RemoveUser, R
 from yeonieum.modules.organizations.router import install_organization_routes
 
 
-def install_routes(app, database, now, *, sandbox=False):
+def install_routes(app, database, now, *, sandbox=False, mailer=None, mail_reason=""):
     password_hash = PasswordHash.recommended()
     fallback_hash = password_hash.hash(secrets.token_urlsafe(32))
     limits = AuthenticationLimits() if sandbox else None
@@ -510,7 +510,7 @@ def install_routes(app, database, now, *, sandbox=False):
 
     install_organization_routes(app, db, actor, now)
     if sandbox:
-        install_sandbox_routes(app, db, session_actor, now, limits)
+        install_sandbox_routes(app, db, session_actor, now, limits, mailer, mail_reason)
     else:
         install_invitation_routes(app, db, actor, now)
     install_role_routes(app, db, actor, now)

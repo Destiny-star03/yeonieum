@@ -41,6 +41,35 @@ Parameters:
     Default: ''
     AllowedPattern: '([a-f0-9]{64})?'
     Description: Checksum of deploy.sh from SHA256SUMS
+  SmtpHost:
+    Type: String
+    Default: ''
+    AllowedPattern: '([a-z0-9.-]{3,253})?'
+    Description: >-
+      C-45 school-mail sign-up. SMTP server of the dedicated sending account (for Gmail
+      smtp.gmail.com). Leave empty to keep e-mail sign-up off; invitation codes still work.
+  SmtpPort:
+    Type: Number
+    Default: 587
+    AllowedValues: [465, 587]
+    Description: Encrypted submission only (587 STARTTLS or 465 TLS)
+  SmtpUsername:
+    Type: String
+    Default: ''
+    AllowedPattern: '([^\s@]+@[^\s@]+)?'
+    Description: Login of the sending account (an address, not a secret)
+  SmtpSender:
+    Type: String
+    Default: ''
+    AllowedPattern: '([^\s@]+@[^\s@]+)?'
+    Description: From address; empty uses SmtpUsername
+  SmtpPasswordSecret:
+    Type: String
+    Default: ''
+    AllowedPattern: '([A-Za-z0-9/_+=.@:-]{1,512})?'
+    Description: >-
+      Name or ARN of a Secrets Manager secret whose plain string is the app password.
+      Create it yourself with the CLI; it is never a template parameter value.
   DemoObservability:
     Type: String
     Default: enabled
@@ -261,6 +290,11 @@ Resources:
                 done
 
                 install -o 10001 -g 10001 -m 0400 "$work/app-password" /etc/yeonieum/rds-password
+                if [[ -n '${SmtpPasswordSecret}' ]]; then
+                  aws secretsmanager get-secret-value --region "$region" --secret-id '${SmtpPasswordSecret}' \
+                    --query SecretString --output text > "$work/smtp-password"
+                  install -o 10001 -g 10001 -m 0400 "$work/smtp-password" /etc/yeonieum/smtp-password
+                fi
                 cat > /etc/yeonieum/sandbox.env <<'CONFIG'
                 AWS_REGION=${AWS::Region}
                 YEONIEUM_MODE=sandbox
@@ -273,6 +307,10 @@ Resources:
                 YEONIEUM_EXTERNAL_SYNC=1
                 YEONIEUM_EVENTS_TOPIC_ARN=${EventsTopic}
                 YEONIEUM_NOTIFY_QUEUE_URL=${NotifyQueueUrl}
+                YEONIEUM_SMTP_HOST=${SmtpHost}
+                YEONIEUM_SMTP_PORT=${SmtpPort}
+                YEONIEUM_SMTP_USERNAME=${SmtpUsername}
+                YEONIEUM_SMTP_SENDER=${SmtpSender}
                 CONFIG
                 aws s3 cp "$release/deploy-${InstallerSha256}.sh" "$work/deploy.sh" --region "$region" --only-show-errors
                 printf '%s  %s\n' '${InstallerSha256}' "$work/deploy.sh" | sha256sum --check --status

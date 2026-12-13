@@ -17,6 +17,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from yeonieum.core.database import connect, initialize, transaction
 from yeonieum.core.local import web_port
+from yeonieum.core.mailer import MailUnavailable, SmtpMailer
 from yeonieum.core.outbox import Outbox
 from yeonieum.core.postgres import configured_postgres
 from yeonieum.modules.access.router import install_routes
@@ -43,9 +44,10 @@ def create_app(
     external_fetcher=None,
     event_clients=None,
     ai_client=None,
+    mailer=None,
 ):
     """event_clients=(sns, topic_arn, sqs, queue_url) lets tests drive workers by hand; ai_client
-    replaces the school LLM summarizer."""
+    replaces the school LLM summarizer; mailer replaces the SMTP account for verification mail."""
     origins = ORIGINS | {f"http://localhost:{web_port()}", f"http://127.0.0.1:{web_port()}"}
     allowed_hosts = ["localhost", "127.0.0.1", "testserver"]
     mode = os.environ.get("YEONIEUM_MODE", "local-demo")
@@ -185,11 +187,18 @@ def create_app(
 
         @app.exception_handler(RequestValidationError)
         async def protect_credentials(request: Request, exc: RequestValidationError):
-            if request.url.path in {"/api/auth/login", "/api/auth/signup"}:
-                return JSONResponse(
-                    {"detail": "아이디, 비밀번호 또는 초대 코드의 입력 형식을 확인해 주세요."},
-                    status_code=422,
-                )
+            # Never echo submitted values (passwords, codes) back in a validation error.
+            messages = {
+                "/api/auth/login": "아이디, 비밀번호 또는 초대 코드의 입력 형식을 확인해 주세요.",
+                "/api/auth/signup": "아이디, 비밀번호 또는 초대 코드의 입력 형식을 확인해 주세요.",
+                "/api/auth/signup/email/code": "학교 메일(@yc.ac.kr) 주소를 확인해 주세요.",
+                "/api/auth/signup/email": (
+                    "학교 메일, 인증번호 6자리, 학번 8자리, "
+                    "비밀번호(12자 이상, 숫자·특수문자 포함)를 확인해 주세요."
+                ),
+            }
+            if request.url.path in messages:
+                return JSONResponse({"detail": messages[request.url.path]}, status_code=422)
             return await request_validation_exception_handler(request, exc)
 
     @app.middleware("http")
@@ -201,7 +210,14 @@ def create_app(
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
 
-    db, actor = install_routes(app, database, now, sandbox=sandbox)
+    mail_reason = ""
+    if sandbox and mailer is None:
+        # C-45: verification codes go out through a dedicated SMTP account (SES is refused in the lab).
+        try:
+            mailer = SmtpMailer.from_env(Path("/run/secrets/smtp-password"))
+        except MailUnavailable as error:
+            mailer, mail_reason = None, str(error)
+    db, actor = install_routes(app, database, now, sandbox=sandbox, mailer=mailer, mail_reason=mail_reason)
     document_store = FileStore(document_root, s3_client, bucket, "documents")
     install_document_routes(app, db, actor, now, document_store, outbox)
     # C-42 everywhere. The summary model is the school LLM server (C-43).
