@@ -97,7 +97,7 @@ PR은 feature/bugfix에서 develop으로 연다. 제목도 커밋 형식을 따�
 
 ## 배포 경계
 
-현재 CI는 검사만 하며 배포 명령·서버 자격증명이 없다. develop은 테스트 환경, main은 운영 배포 기준이다. 운영 v1은 별도 서버 PC와 공개 도메인을 사용한다. 호스트와 운영 앱 설정, 실제 복구 방법을 확인한 뒤 테스트 배포를 구성한다. [서버컴 배포 점검](SERVER_DEPLOYMENT.md)
+CI는 검사와 통과한 커밋의 AWS Academy Docker 이미지 산출물 생성을 수행한다. 샌드박스 배포는 사용자가 랩에서 시작한다. develop은 테스트 기준, main은 운영 배포 기준이다. 운영 서버 호스트·설정과 복구 방법은 별도로 검증한다. [AWS Academy 수동 배포](AWS_ACADEMY_DEPLOYMENT.md) · [서버컴 배포 점검](SERVER_DEPLOYMENT.md)
 
 운영 배포는 운영 책임자의 승인과 실제 서버 배포 권한으로 실행한다. 운영 CD를 도입할 때는 별도 production 환경과 배포 전용 계정을 사용한다. 코드 병합 권한과 서버 배포 권한은 각각 관리한다.
 

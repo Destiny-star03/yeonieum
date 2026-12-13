@@ -6,11 +6,14 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from uuid import uuid4
 
+from yeonieum.core.outbox import SCHEMA as OUTBOX_SCHEMA
 from yeonieum.core.postgres import PostgresConnection, PostgresDatabase
+from yeonieum.modules.ai_drafts.schema import SCHEMA as AI_DRAFT_SCHEMA
 from yeonieum.modules.budgets.schema import SCHEMA as BUDGET_SCHEMA
 from yeonieum.modules.calendar.schema import SCHEMA as CALENDAR_SCHEMA
 from yeonieum.modules.documents.schema import SCHEMA as DOCUMENT_SCHEMA
 from yeonieum.modules.handovers.schema import SCHEMA as HANDOVER_SCHEMA
+from yeonieum.modules.knowledge.schema import SCHEMA as KNOWLEDGE_SCHEMA
 from yeonieum.modules.notifications.schema import SCHEMA as NOTIFICATION_SCHEMA
 
 SCHEMA = """
@@ -43,6 +46,15 @@ CREATE TABLE IF NOT EXISTS assignments (
 CREATE TABLE IF NOT EXISTS sessions (
  token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sandbox_accounts (
+ user_id TEXT PRIMARY KEY REFERENCES users(id), purpose TEXT NOT NULL CHECK(purpose IN ('root','teacher','member')),
+ approved INTEGER NOT NULL DEFAULT 0 CHECK(approved IN (0,1))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS sandbox_one_root ON sandbox_accounts(purpose) WHERE purpose='root';
+CREATE TABLE IF NOT EXISTS sandbox_signup_codes (
+ id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, purpose TEXT NOT NULL CHECK(purpose IN ('teacher','member')),
+ created_by TEXT NOT NULL REFERENCES users(id), expires_at TEXT NOT NULL, used_at TEXT, revoked_at TEXT
+);
 CREATE TABLE IF NOT EXISTS invitations (
  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), created_by TEXT NOT NULL REFERENCES users(id),
  token_hash TEXT NOT NULL UNIQUE, expires_at TEXT NOT NULL, created_at TEXT NOT NULL, used_at TEXT, revoked_at TEXT
@@ -57,7 +69,15 @@ CREATE TABLE IF NOT EXISTS audit (
 """
 
 APP_SCHEMA = (
-    SCHEMA + DOCUMENT_SCHEMA + BUDGET_SCHEMA + HANDOVER_SCHEMA + CALENDAR_SCHEMA + NOTIFICATION_SCHEMA
+    SCHEMA
+    + DOCUMENT_SCHEMA
+    + BUDGET_SCHEMA
+    + HANDOVER_SCHEMA
+    + CALENDAR_SCHEMA
+    + NOTIFICATION_SCHEMA
+    + OUTBOX_SCHEMA
+    + AI_DRAFT_SCHEMA
+    + KNOWLEDGE_SCHEMA
 )
 EXPENSE_REQUEST_INDEX = (
     "CREATE UNIQUE INDEX IF NOT EXISTS expense_request_once "
@@ -74,6 +94,12 @@ def connect(database):
     conn.executescript(APP_SCHEMA)
     if "folder_id" not in {r[1] for r in conn.execute("PRAGMA table_info(documents)")}:
         conn.execute("ALTER TABLE documents ADD COLUMN folder_id TEXT REFERENCES document_folders(id)")
+    if "color" not in {r[1] for r in conn.execute("PRAGMA table_info(document_folders)")}:
+        with transaction(conn):
+            if "color" not in {r[1] for r in conn.execute("PRAGMA table_info(document_folders)")}:
+                conn.execute("ALTER TABLE document_folders ADD COLUMN color TEXT NOT NULL DEFAULT 'blue'")
+    if "purged_at" not in {r[1] for r in conn.execute("PRAGMA table_info(documents)")}:
+        conn.execute("ALTER TABLE documents ADD COLUMN purged_at TEXT")
     if "details" not in {r[1] for r in conn.execute("PRAGMA table_info(calendar_events)")}:
         conn.execute("ALTER TABLE calendar_events ADD COLUMN details TEXT NOT NULL DEFAULT '{}' ")
     if "active" not in {r[1] for r in conn.execute("PRAGMA table_info(units)")}:
@@ -100,6 +126,10 @@ def initialize(conn):
         conn.execute("ALTER TABLE units ADD COLUMN IF NOT EXISTS active INTEGER NOT NULL DEFAULT 1")
         conn.execute("ALTER TABLE units ADD COLUMN IF NOT EXISTS deletion_root_id TEXT REFERENCES units(id)")
         conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified INTEGER NOT NULL DEFAULT 1")
+        conn.execute(
+            "ALTER TABLE document_folders ADD COLUMN IF NOT EXISTS color TEXT NOT NULL DEFAULT 'blue'"
+        )
+        conn.execute("ALTER TABLE documents ADD COLUMN IF NOT EXISTS purged_at TEXT")
         conn.execute(
             "ALTER TABLE expenses ADD COLUMN IF NOT EXISTS posting_order BIGINT GENERATED ALWAYS AS IDENTITY"
         )

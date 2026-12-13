@@ -52,6 +52,7 @@ export type CalendarEvent = {
     | "mint"
     | "sky"
     | "blue"
+    | "indigo"
     | "violet"
     | "pink";
   is_masked: boolean;

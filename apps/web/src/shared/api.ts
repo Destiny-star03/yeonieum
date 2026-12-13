@@ -16,6 +16,7 @@ export type Person = {
   phone?: string;
   is_admin?: number;
   email_verified?: number;
+  sandbox_role?: "root" | "teacher" | "member" | "pending";
 };
 export type Assignment = {
   id: string;

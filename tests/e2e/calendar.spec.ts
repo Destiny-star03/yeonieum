@@ -2,6 +2,8 @@ import { test, expect, login } from "../../apps/web/tests/browser-fixtures";
 import { mkdir } from "node:fs/promises";
 import type { Locator, Page } from "@playwright/test";
 
+const origin = `http://127.0.0.1:${process.env.YEONIEUM_E2E_WEB_PORT || "5180"}`;
+
 async function pickDate(
   page: Page,
   editor: Locator,
@@ -41,6 +43,42 @@ function nextDay(day: string) {
   return new Date(Date.parse(`${day}T12:00:00Z`) + 86400000)
     .toISOString()
     .slice(0, 10);
+}
+
+/**
+ * A month-view chip. Earlier tests fill today's cell, so when the chip has been folded
+ * into "N개 더 보기" this opens that day's list (unless it is already open) and returns
+ * the chip there.
+ */
+async function monthChip(page: Page, name: string, day: string) {
+  const listed = page
+    .locator(".cal-month-popover")
+    .getByRole("button", { name, exact: true });
+  if (await listed.count()) return listed;
+  const grid = page.locator(".notion-month");
+  const chip = grid.getByRole("button", { name, exact: true });
+  const more = grid.locator(`[data-date="${day}"] .cal-month-more`);
+  await expect(chip.or(more).first()).toBeVisible();
+  if (await chip.count()) return chip;
+  await more.click();
+  return listed;
+}
+
+/** Every chip of one day: from the "더 보기" list when the cell is full, else the cell. */
+async function dayChips(page: Page, name: string, day: string) {
+  const listed = page
+    .locator(".cal-month-popover")
+    .getByRole("button", { name, exact: true });
+  if (await listed.count()) return listed;
+  const grid = page.locator(".notion-month");
+  const chip = grid.getByRole("button", { name, exact: true });
+  const more = grid.locator(`[data-date="${day}"] .cal-month-more`);
+  await expect(chip.or(more).first()).toBeVisible();
+  if (await more.count()) {
+    await more.click();
+    return listed;
+  }
+  return chip;
 }
 
 async function openTimeSettings(editor: Locator) {
@@ -275,7 +313,7 @@ test("요일 반복 메뉴와 사용자 지정에서 간격·여러 요일·종�
     await detail.evaluate((element) =>
       parseFloat(getComputedStyle(element).fontSize),
     ),
-  ).toBeCloseTo(12 + 4 / 3, 3);
+  ).toBeCloseTo(14 + 4 / 3, 3);
   await weekdays.click();
   await expect(trigger).toContainText("월·화·수·목·금");
   await trigger.click();
@@ -402,11 +440,9 @@ test("단체 기본색을 저장하고 개별 일정 색에 우선 적용하지 
   await editor.getByRole("button", { name: "일정 추가", exact: true }).click();
   await expect(editor).not.toBeVisible();
   await page.reload();
-  const event = page.locator(".notion-month").getByRole("button", {
-    name: `가상 색상 선택 확인 일정 열기 · ${today}`,
-    exact: true,
-  });
-  await expect(event).toHaveClass(/cal-color-red/);
+  const event = () =>
+    monthChip(page, `가상 색상 선택 확인 일정 열기 · ${today}`, today);
+  await expect(await event()).toHaveClass(/cal-color-red/);
   const orgColor = page.getByRole("button", {
     name: "학과협의회 기본색 선택",
     exact: true,
@@ -425,10 +461,10 @@ test("단체 기본색을 저장하고 개별 일정 색에 우선 적용하지 
   await orgPalette.getByRole("radio", { name: "파랑", exact: true }).click();
   await expect(orgColor.locator(".cal-scope-swatch")).toHaveCSS(
     "background-color",
-    "rgb(82, 127, 206)",
+    "rgb(47, 127, 216)",
   );
-  await expect(event).toHaveClass(/cal-color-red/);
-  await event.click();
+  await expect(await event()).toHaveClass(/cal-color-red/);
+  await (await event()).click();
   await expect(trigger).toHaveAttribute("title", "빨강");
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 900 });
@@ -441,26 +477,26 @@ test("단체 기본색을 저장하고 개별 일정 색에 우선 적용하지 
   await trigger.click();
   await expect(palette.locator(".cal-color-default > i")).toHaveCSS(
     "background-color",
-    "rgb(82, 127, 206)",
+    "rgb(47, 127, 216)",
   );
   await palette
     .getByRole("radio", { name: "단체 기본색", exact: true })
     .click();
   await editor.getByRole("button", { name: "변경 저장", exact: true }).click();
-  await expect(event).toHaveClass(/cal-color-blue/);
+  await expect(await event()).toHaveClass(/cal-color-blue/);
   const stored = await page.request.get(
     "/api/calendar/search?q=" + encodeURIComponent("가상 색상 선택 확인"),
   );
   expect((await stored.json()).events[0].color).toBe("default");
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.reload();
-  await expect(event).toHaveClass(/cal-color-blue/);
+  await expect(await event()).toHaveClass(/cal-color-blue/);
   await orgColor.click();
   await expect(
     orgPalette.getByRole("radio", { name: "파랑", exact: true }),
   ).toHaveAttribute("aria-checked", "true");
   await reset.click();
-  await expect(event).toHaveClass(/cal-color-default/);
+  await expect(await event()).toHaveClass(/cal-color-default/);
 });
 
 test("단체를 여러 개 또는 전체 선택해 일정 한 건을 공유한다", async ({
@@ -824,18 +860,9 @@ test("대시보드 캘린더에 종일·시간 일정을 저장하고 수정·�
     ).toBeVisible();
   }
   await page.reload();
-  await expect(
-    grid.getByRole("button", {
-      name: `가상 운영 회의 일정 열기 · ${today}`,
-      exact: true,
-    }),
-  ).toBeVisible();
-  await grid
-    .getByRole("button", {
-      name: `가상 운영 회의 일정 열기 · ${today}`,
-      exact: true,
-    })
-    .click();
+  await (
+    await monthChip(page, `가상 운영 회의 일정 열기 · ${today}`, today)
+  ).click();
   await expect(location).toHaveValue("가상 회의실");
   await dialog.getByLabel("일정 제목").fill("가상 운영 회의 변경");
   await openTimeSettings(dialog);
@@ -845,11 +872,10 @@ test("대시보드 캘린더에 종일·시간 일정을 저장하고 수정·�
   await dialog.getByLabel("종료 시간", { exact: true }).fill("14:00");
   await dialog.getByRole("button", { name: "변경 저장", exact: true }).click();
   await expect(dialog).not.toBeVisible();
-  const event = grid.getByRole("button", {
-    name: `가상 운영 회의 변경 일정 열기 · ${today}`,
-    exact: true,
-  });
-  await expect(event).toBeVisible();
+  const eventName = `가상 운영 회의 변경 일정 열기 · ${today}`;
+  // Hidden from the whole calendar (cell and "더 보기" list) once its calendar is off.
+  const event = page.getByRole("button", { name: eventName, exact: true });
+  await expect(await monthChip(page, eventName, today)).toBeVisible();
   const eye = calendar.getByRole("button", {
     name: "학과협의회 일정 표시",
     exact: true,
@@ -862,7 +888,7 @@ test("대시보드 캘린더에 종일·시간 일정을 저장하고 수정·�
   await expect(event).toHaveCount(0);
   await eye.click();
   await expect(eye).toHaveAttribute("aria-pressed", "true");
-  await expect(event).toBeVisible();
+  await expect(await monthChip(page, eventName, today)).toBeVisible();
   await mkdir("../../local-data/preview", { recursive: true });
   await expect(page.locator(".workspace-skip")).not.toBeFocused();
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -870,7 +896,7 @@ test("대시보드 캘린더에 종일·시간 일정을 저장하고 수정·�
     path: "../../local-data/preview/calendar-desktop.png",
     fullPage: true,
   });
-  await event.click();
+  await (await monthChip(page, eventName, today)).click();
   await dialog.getByLabel("일정 더보기").click();
   await dialog.getByRole("button", { name: "일정 삭제", exact: true }).click();
   await expect(
@@ -900,7 +926,7 @@ test("모바일에서 상위 조직 일정은 읽기 전용이며 내 반 일정
   const today = dayOf(time),
     tomorrow = nextDay(today);
   const created = await page.request.post("/api/calendar/events", {
-    headers: { origin: "http://127.0.0.1:5180" },
+    headers: { origin },
     data: {
       unit_id: "software",
       title: "가상 학과 전체 일정",
@@ -911,14 +937,10 @@ test("모바일에서 상위 조직 일정은 읽기 전용이며 내 반 일정
   expect(created.ok()).toBeTruthy();
   await page.getByRole("button", { name: "로그아웃", exact: true }).click();
   await login(page, "student-rep");
-  const calendar = page.locator(".calendar-workspace"),
-    grid = calendar.locator(".notion-month");
-  await grid
-    .getByRole("button", {
-      name: `가상 학과 전체 일정 일정 열기 · ${today}`,
-      exact: true,
-    })
-    .click();
+  const calendar = page.locator(".calendar-workspace");
+  await (
+    await monthChip(page, `가상 학과 전체 일정 일정 열기 · ${today}`, today)
+  ).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("일정 제목")).toBeDisabled();
   await openTimeSettings(dialog);
@@ -1122,13 +1144,9 @@ test("일정 항목을 줄에서 바로 입력하고 단체·링크 메뉴를 �
   await expect(reminder).toContainText("1개");
   await submit.click();
   await expect(editor).not.toBeVisible();
-  const original = cal
-    .getByLabel("월간 일정", { exact: true })
-    .getByRole("button", {
-      name: `가상 반복 운영회의 일정 열기 · ${today}`,
-      exact: true,
-    });
-  await expect(original).toBeVisible();
+  const original = () =>
+    monthChip(page, `가상 반복 운영회의 일정 열기 · ${today}`, today);
+  await expect(await original()).toBeVisible();
   const repeatDay = new Date(Date.parse(`${today}T12:00:00Z`) + 7 * 86400000)
     .toISOString()
     .slice(0, 10);
@@ -1138,7 +1156,7 @@ test("일정 항목을 줄에서 바로 입력하고 단체·링크 메뉴를 �
       exact: true,
     }),
   ).toBeVisible();
-  await original.click();
+  await (await original()).click();
   await expect(referencesMenu).toBeHidden();
   await expect(description).toHaveValue("가상 설명");
   await openTimeSettings(editor);
@@ -1154,7 +1172,7 @@ test("일정 항목을 줄에서 바로 입력하고 단체·링크 메뉴를 �
     path: "../../local-data/preview/calendar-notion-editor.png",
   });
   await editor.getByRole("button", { name: "취소", exact: true }).click();
-  await original.click({ button: "right" });
+  await (await original()).click({ button: "right" });
   await page.getByRole("menuitem", { name: /이벤트 복사/ }).click();
   await cal
     .locator(`[data-date="${tomorrow}"] .calendar-day-top`)
@@ -1467,11 +1485,9 @@ test("반복 회차 이동은 가운데 모달에서 단일·이후 범위를 �
   expect(current.recurrence).toEqual(before.recurrence);
   await page.setViewportSize({ width: 1600, height: 1100 });
   await expect(
-    page.getByRole("button", {
-      name: `${title} 일정 열기 · ${dropDay}`,
-      exact: true,
-    }),
+    await dayChips(page, `${title} 일정 열기 · ${dropDay}`, dropDay),
   ).toHaveCount(2);
+  await page.keyboard.press("Escape");
   await expect(occurrence).toHaveCount(0);
   const third = page.getByRole("button", {
     name: `${title} 일정 열기 · ${thirdDay}`,
@@ -1493,11 +1509,9 @@ test("반복 회차 이동은 가운데 모달에서 단일·이후 범위를 �
   });
   await expect(third).toHaveCount(0);
   await expect(
-    page.getByRole("button", {
-      name: `${title} 일정 열기 · ${dropDay}`,
-      exact: true,
-    }),
+    await dayChips(page, `${title} 일정 열기 · ${dropDay}`, dropDay),
   ).toHaveCount(1);
+  await page.keyboard.press("Escape");
   await expect(
     page.getByRole("button", {
       name: `${title} 일정 열기 · ${followingDay}`,
@@ -1524,7 +1538,7 @@ test("시간축 드래그로 일정 이동·종료 변경·범위 선택을 수�
     .server_time;
   const today = dayOf(time);
   const row = await page.request.post("/api/calendar/events", {
-    headers: { origin: "http://127.0.0.1:5180" },
+    headers: { origin },
     data: {
       unit_id: "software",
       title: "가상 드래그 회의",
@@ -1613,7 +1627,7 @@ test("시간축 드래그로 일정 이동·종료 변경·범위 선택을 수�
   expect(
     (
       await page.request.post("/api/calendar/events", {
-        headers: { origin: "http://127.0.0.1:5180" },
+        headers: { origin },
         data: {
           unit_id: "software",
           title: "가상 리마인더 확인",

@@ -1,4 +1,34 @@
-# 연이음 개발 인계 — 2026-11-22
+# 연이음 개발 인계
+
+## 2026-12-12 최신 인계
+
+### 작업 위치와 실행 상태
+
+- 최신 작업 폴더는 `C:\Users\cyt11\orca\workspaces\yeonieum\arapaima`다. 확인한 브랜치는 `Destiny-star03/feature-aws-integration`, HEAD는 `bebcc4b`다. 자료실·AWS·AI 등 작업 트리에 남아 있는 수정과 새 파일을 보존한다. 원격은 `Destiny-star03/yeonieum`이고 이번 작업은 로컬 변경이다. 재개 시 실제 상태를 먼저 확인한다.
+- 2026-12-12 20:29 KST에 [웹 5173](http://127.0.0.1:5173/)과 [API 8000 상태](http://127.0.0.1:8000/api/health)를 확인했다. 미리보기는 **arapaima의 최신 소스**를 실행하며, `YEONIEUM_DB_PATH=D:/Tak/yeonieum/local-data/prototype.sqlite3`로 기존 미리보기의 시연 DB를 사용한다. 자료와 증빙은 DB 옆의 `prototype-files`, `prototype-evidence`를 사용한다. SQLite 초기화나 역할 시드 복원은 필요 없다.
+- 서버가 내려가면 arapaima 루트에서 API는 `.\.venv\Scripts\python.exe -m uvicorn yeonieum.main:create_app --factory --app-dir apps/api/src --host 127.0.0.1 --port 8000 --reload --reload-dir apps/api/src`, 웹은 `npm.cmd run dev --prefix apps/web`로 각각 실행한다. API 실행 창에 위 DB 경로를 설정한다. HWP 변환기는 `D:/Tak/yeonieum/local-data/tooling/hwp-cli-1.3.1/hwp.exe`가 있으면 `YEONIEUM_HWP_RENDERER`로 연결한다.
+
+### 최신 자료실 동작과 검증
+
+- 선생님의 ‘일반 자료 관리 범위’는 **운영 관리 → 관리자 설정**에서 조정한다. 기존 단체별 권한과 감사는 그대로 적용한다.
+- 데스크톱 자료실 사이드바는 얇은 세로 스크롤바를 쓴다. 폴더 트리는 현재 폴더의 최근 수정 파일 3개까지 표시하고 긴 제목은 한 줄에서 줄인다. 본문 파일 목록의 정렬과 필터는 트리의 최신 파일 목록에 영향을 주지 않는다.
+- 자료실에 들어가면 올해 자료를 보여 주고, 왼쪽 **연도별 자료** 버튼을 누르면 연도 목록과 ‘다른 연도’ 입력란이 펼쳐진다. 단체는 본문의 **단체별 자료실** 카드에서 선택한다. 상단 경로의 연도를 누르면 단체 카드로 돌아가며, 왼쪽에서는 선택한 단체의 폴더 트리를 사용할 수 있다.
+- 가로로 긴 알약형 완료 알림은 **카드 목록 바로 위 가운데**에 뜬다. 오른쪽 ×로 닫거나 3초 뒤 자동으로 사라진다. 파일 선택 막대의 ×도 오른쪽 끝이다. ‘하위 폴더의 파일도 보기’ 체크박스는 제거했다. 하위 파일은 폴더를 열거나 해당 연도를 검색해 찾는다.
+- 폴더 생성 시 빨강부터 보라까지 7색을 고른다. SQLite/PostgreSQL의 기존 폴더 기본값은 파랑이다. 폴더 카드의 더보기나 카드·트리 우클릭으로 폴더를 삭제한다. 서버가 권한을 검사하고 파일·직접 하위 폴더를 상위 위치로 옮긴다. 파일과 버전은 보존하고 이름 충돌 시 전체 변경을 거절한다.
+- 화면은 `apps/web/src/features/documents/{DocumentLibrary,LibraryNavigation,FolderDialog,LibraryFiles}.tsx`와 `documents.css`, 서버는 `apps/api/src/yeonieum/modules/documents/{folders,policy,router}.py`를 먼저 본다. 학교 상징색은 [BRAND.md](BRAND.md), 동작 계약은 [자료실 설계](design/DOCUMENT_LIBRARY.md)를 따른다.
+- 최신 사이드바 변경 후 웹 포맷 검사, TypeScript/Vite 빌드, `documents.spec.ts`·`library-cards.spec.ts`·`workspace.spec.ts`의 **브라우저 15개**를 통과했다. 폴더 변경은 별도 API 회귀 테스트와 PostgreSQL에서도 확인했다. 로컬 미리보기는 E2E와 분리한다. Windows에서는 `YEONIEUM_TEST_PYTHON`에 arapaima의 `.venv/Scripts/python.exe` 절대 경로를 지정할 수 있다.
+
+### 확인이 남은 항목
+
+- **현재 의장 계정의 브라우저 확인**. 확인 당시 기본 시연 계정 `student-chair`는 역할이 회수됐고 다른 등록 계정이 스마트소프트웨어학과 학회장과 의장을 겸했다. 사용자는 현재 담당자 유지를 선택했다. 복제본에 시연용 계정의 역할을 부여하니 선생님이 공유한 학과협의회 자료 2건이 브라우저에 나타났다. 복제본은 정리했다. 서버 권한 검사에서 현재 의장도 당시 자료 2건을 열람할 수 있었다. 현재 의장 계정으로 로그인한 뒤의 화면 검증은 사용자 로그인 후 진행한다. 자료 수는 후속 작업에 따라 달라질 수 있다.
+- **Learner Lab 오토 스케일링과 발표 증빙**. 12월 11일에 `us-east-1`에서 HTTPS `/api/health`, ALB 정상 대상 1대, 자료 알림 SQS 수신을 확인했다. 그날 compute를 삭제하고 RDS를 중지했다. 확장 정책은 `ALBRequestCountPerTarget` 목표 추적이며, 설정값은 대상 1대당 분당 120 요청이다. 부하 시연에서 CloudWatch 지표, 경보, ASG 활동과 실제 1→2 확장을 AWS 콘솔에서 확인하고 캡처한다. 실제 자료 등록에 따른 SNS 발행 검증도 남았다. 다음 랩 작업은 사용자 지시 후 [Learner Lab 재개 명령](AWS_LEARNER_LAB_ARCHITECTURE.md#다음-세션-재개-명령-2026-12-11-종료-기준), [스케일링 판정](AWS_ACADEMY_SCALING_DEMO.md), [발표 구성](AWS_ACADEMY_PRESENTATION.md)을 따른다. 발표는 구조 중심이며 실제 콘솔 화면을 포함한다. 영상 사용 가능, 10~15분, 질의응답 필수다.
+- **AI**. 자료 안내와 AI 문서 작성의 로컬 모델은 Ollama Gemma 4로 통일했다. 자료 안내 승인자는 담당 선생님으로 제한한다. 실제 모델 품질은 별도 검증이 필요하다. [AI 자료 안내](design/KNOWLEDGE.md)와 [개발 브리프](DEVELOPMENT_BRIEF.md)의 C-26·C-28을 본다.
+
+다음 세션은 `AGENTS.md`와 이 최신 인계를 읽은 뒤 사용자 요청부터 이어간다. 커밋·푸시·실제 AWS 작업에는 해당 작업에 대한 사용자 지시가 필요하다.
+
+## 2026-11-22 당시 인계 기록
+
+아래 내용은 당시 체크아웃과 배포 계획을 보존한 기록이다. 현재 미리보기와 작업 위치는 위 최신 인계를 따른다.
 
 2026-11-23 후속 점검: 운영 v1의 배포 대상은 별도 서버 PC와 공개 도메인이다. 전체 로컬 검사와 격리 백업·복원 결과, 운영 앱·호스트 확인 상태는 [서버컴 배포 점검](SERVER_DEPLOYMENT.md)을 따른다.
 

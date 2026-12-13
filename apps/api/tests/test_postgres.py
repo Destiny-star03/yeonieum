@@ -11,7 +11,9 @@ from psycopg import sql
 from psycopg.conninfo import make_conninfo
 from test_documents import metadata, sign_in, upload
 
+from yeonieum.core.postgres import configured_postgres
 from yeonieum.main import create_app
+from yeonieum.modules.access.sandbox import Credentials, create_admin
 from yeonieum.modules.budgets import evidence as receipt_storage
 
 ORIGIN = {"origin": "http://localhost:5173"}
@@ -36,6 +38,39 @@ def postgres_app(monkeypatch, tmp_path):
             yield create_app(clock=lambda: now, external_sync=False), now.year
         finally:
             conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
+
+
+def test_sandbox_bootstraps_from_an_empty_postgres_database(postgres_app, monkeypatch):
+    class CloudSession:
+        def __init__(self, region_name):
+            assert region_name == "us-east-1"
+
+        def client(self, service, **options):
+            assert service in {"s3", "dynamodb"}
+            return object()
+
+    origin = "https://sandbox.example"
+    monkeypatch.setenv("YEONIEUM_MODE", "sandbox")
+    monkeypatch.setenv("YEONIEUM_PUBLIC_ORIGIN", origin)
+    monkeypatch.setenv("YEONIEUM_S3_BUCKET", "sandbox-files")
+    monkeypatch.setenv("YEONIEUM_DYNAMODB_TABLE", "sandbox-calendar")
+    monkeypatch.setenv("AWS_REGION", "us-east-1")
+    monkeypatch.setattr("yeonieum.main.boto3.session.Session", CloudSession)
+    app = create_app(external_sync=False)
+    with TestClient(app, base_url=origin, headers={"origin": origin}) as client:
+        assert client.get("/api/health").json() == {
+            "status": "ok",
+            "mode": "sandbox",
+            "database": "postgresql",
+        }
+        with configured_postgres().connect() as conn:
+            assert conn.execute("SELECT count(*) FROM users").fetchone()[0] == 0
+            assert conn.execute("SELECT count(*) FROM documents").fetchone()[0] == 0
+            password = "Postgres-test-123!"
+            create_admin(conn, Credentials(name="관리자", identifier="bootstrap-admin", password=password))
+        login = client.post("/api/auth/login", json={"identifier": "bootstrap-admin", "password": password})
+        assert login.json()["sandbox_role"] == "root"
+        assert client.post("/api/auth/signup/codes").status_code == 201
 
 
 def test_postgres_upload_permissions_restart_and_concurrent_folder_uniqueness(postgres_app):
@@ -77,6 +112,10 @@ def test_postgres_upload_permissions_restart_and_concurrent_folder_uniqueness(po
         assert client.get(f"/api/calendar/events/{event.json()['id']}").json()["title"] == "가상 회의"
         sign_in(client, "student-other")
         assert client.get(url).status_code == 404
+        sign_in(client)
+        assert client.post(f"/api/documents/folders/{folder_id}/remove", json={}).status_code == 200
+        assert client.get(f"/api/documents/{ident}").json()["folder_id"] is None
+        assert client.get(url).content == b"synthetic v1"
 
 
 def test_postgres_budget_uses_bigint_and_preserves_same_time_posting_order(postgres_app):

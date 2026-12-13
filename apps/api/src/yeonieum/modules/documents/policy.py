@@ -11,13 +11,10 @@ def live_unit(conn, target):
 
 
 def document_scope(conn, user, now):
+    # The teacher manages every organization in operation (2026-12-13 user decision): new
+    # organizations join automatically and removed ones drop out. Private files stay owner-only.
     if user["is_admin"]:
-        roots = [
-            r[0]
-            for r in conn.execute(
-                "SELECT unit_id FROM document_staff_scopes WHERE user_id=? AND active=1", (user["id"],)
-            )
-        ]
+        roots = [r[0] for r in conn.execute("SELECT id FROM units WHERE kind='organization' AND active=1")]
     else:
         roots = [r["unit_id"] for r in active_roles(conn, user, now)]
     allowed = set()
@@ -81,7 +78,6 @@ def can_manage(conn, user, row, now):
 def can_move(conn, user, row, now):
     return (
         not row["deleted_at"]
-        and row["audience"] in {"organization", "private"}
         and (row["audience"] != "private" or row["created_by"] == user["id"])
         and live_unit(conn, unit(conn, row["unit_id"]))
         and manager(conn, user, row, now)

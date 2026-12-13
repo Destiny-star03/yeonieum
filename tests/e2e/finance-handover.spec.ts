@@ -75,6 +75,13 @@ test("단체 카드를 드래그·방향키로 옮기고 표시 순서만 계정
   const selected = await page
     .getByRole("combobox", { name: "단체", exact: true })
     .inputValue();
+  // The selected organization's balance and monthly chart load after the cards and push
+  // them down, so wait for that before dragging.
+  await expect(
+    page.locator(".finance-monthly").or(page.locator(".finance-unconfigured")),
+  ).toBeVisible();
+  // With many organizations the cards wrap; keep both ends on screen so the drag does not scroll mid-way.
+  await cards.last().scrollIntoViewIfNeeded();
   await cards.first().dragTo(cards.last(), { steps: 12 });
   const moved = [...ids.slice(1), ids[0]];
   await expect
@@ -299,6 +306,18 @@ test("선생님이 단체별 연간 예산을 설정하고 책임자가 엑셀 �
   );
   await expect(page.getByTestId("finance-current-balance")).toHaveText(
     "986,000원",
+  );
+  // The monthly chart puts the expense in May and leaves the other months empty.
+  const monthly = page.getByRole("region", { name: "월별 사용액" });
+  await expect(monthly).toContainText("2025년 사용 14,000원");
+  await expect(monthly).toContainText("가장 많이 쓴 달 5월");
+  await expect(
+    monthly.getByRole("row", { name: "5월 14,000원 1건" }),
+  ).toBeAttached();
+  await expect(monthly.getByRole("row", { name: "6월 0원 0건" })).toBeAttached();
+  await monthly.locator(".finance-monthly-column").nth(4).hover();
+  await expect(monthly.locator(".finance-monthly-tip").nth(4)).toHaveText(
+    "2025년 5월14,000원 · 1건",
   );
   await expect(
     page.getByRole("img", { name: /연간 예산 1,000,000원.*잔액 986,000원/ }),

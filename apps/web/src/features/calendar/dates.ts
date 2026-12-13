@@ -68,8 +68,17 @@ export const inDay = (
 ) =>
   Date.parse(event.starts_at) < Date.parse(atMidnight(shiftDay(day, 1))) &&
   Date.parse(event.ends_at) > Date.parse(atMidnight(day));
-export const tone = (id: string) =>
-  [...id].reduce((a, c) => a + c.charCodeAt(0), 0) % 4;
+let toneOrder: string[] = [];
+/** The calendar lists organizations in display order, so default colors follow 빨주노초파남보. */
+export function setToneOrder(ids: string[]) {
+  toneOrder = ids;
+}
+export const tone = (id: string) => {
+  const index = toneOrder.indexOf(id);
+  return (
+    (index >= 0 ? index : [...id].reduce((a, c) => a + c.charCodeAt(0), 0)) % 7
+  );
+};
 
 export const eventKey = (event: {
   id: string;

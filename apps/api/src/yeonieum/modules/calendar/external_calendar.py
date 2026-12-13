@@ -1,6 +1,7 @@
 """Read-only public sources, independently cached; no changes to user events."""
 
 import asyncio
+import logging
 import os
 from datetime import datetime, timedelta
 from urllib.parse import unquote
@@ -10,16 +11,19 @@ import httpx
 from fastapi import Depends, HTTPException, Request
 
 from yeonieum.core.database import connect, stamp, transaction
+from yeonieum.modules.calendar.dynamo_cache import CacheUnavailable
 from yeonieum.modules.calendar.external_parsers import SCHOOL_URL, SOURCES, holiday_events, school_events
 from yeonieum.modules.calendar.policy import visible_units
 from yeonieum.modules.calendar.schemas import KST
 
 MAX_BODY = 2 * 1024 * 1024
+logger = logging.getLogger(__name__)
 
 
 class ExternalCalendar:
-    def __init__(self, database, now, enabled=True, fetcher=None):
+    def __init__(self, database, now, enabled=True, fetcher=None, cache=None):
         self.database, self.now, self.enabled, self.fetcher = database, now, enabled, fetcher
+        self.cache = cache
         self.locks = {}
 
     def configured(self, source):
@@ -69,31 +73,18 @@ class ExternalCalendar:
             return
         lock = self.locks.setdefault((source, bucket), asyncio.Lock())
         async with lock:
+            if self.cache is not None:
+                await self.sync_dynamo(source, bucket, force)
+                return
             conn = connect(self.database)
             try:
                 previous = conn.execute(
                     "SELECT * FROM calendar_external_sync WHERE source=? AND bucket=?", (source, bucket)
                 ).fetchone()
                 instant = self.now()
-                if previous:
-                    interval = 60 if force else 3600 if previous["last_error"] else 86400
-                    if instant - datetime.fromisoformat(previous["last_attempt"]) < timedelta(
-                        seconds=interval
-                    ):
-                        return
-                error = ""
-                try:
-                    body = await self.fetch(source, bucket)
-                    if not body or len(body) > MAX_BODY:
-                        raise ValueError("invalid source size")
-                    items = (
-                        school_events(body.decode("utf-8-sig"), int(bucket))
-                        if source == "school"
-                        else holiday_events(body, *map(int, bucket.split("-")))
-                    )
-                except (httpx.HTTPError, TimeoutError, ValueError, UnicodeError, ET.ParseError):
-                    items = None
-                    error = "공식 원본을 확인하지 못했습니다. 이전 자료를 유지하며 자동으로 다시 확인합니다."
+                if not self.due(previous, instant, force):
+                    return
+                items, error = await self.fetch_items(source, bucket)
                 with transaction(conn):
                     at = stamp(instant)
                     if items is not None:
@@ -127,6 +118,37 @@ class ExternalCalendar:
             finally:
                 conn.close()
 
+    @staticmethod
+    def due(previous, instant, force):
+        if not previous:
+            return True
+        interval = 60 if force else 3600 if previous["last_error"] else 86400
+        return instant - datetime.fromisoformat(previous["last_attempt"]) >= timedelta(seconds=interval)
+
+    async def fetch_items(self, source, bucket):
+        try:
+            body = await self.fetch(source, bucket)
+            if not body or len(body) > MAX_BODY:
+                raise ValueError("invalid source size")
+            return (
+                school_events(body.decode("utf-8-sig"), int(bucket))
+                if source == "school"
+                else holiday_events(body, *map(int, bucket.split("-")))
+            ), ""
+        except (httpx.HTTPError, TimeoutError, ValueError, UnicodeError, ET.ParseError):
+            return None, "공식 원본을 확인하지 못했습니다. 이전 자료를 유지하며 자동으로 다시 확인합니다."
+
+    async def sync_dynamo(self, source, bucket, force):
+        previous = await asyncio.to_thread(self.cache.load, source, bucket)
+        instant = self.now()
+        if not self.due(previous, instant, force):
+            return
+        items, error = await self.fetch_items(source, bucket)
+        if items is not None:
+            url = f"{SCHOOL_URL}?schMonth={bucket}-03" if source == "school" else SOURCES[source][1]
+            items = [{**item, "source_url": url} for item in items]
+        await asyncio.to_thread(self.cache.save, source, bucket, stamp(instant), items, previous, error)
+
     async def ensure(self, start, end, force=False):
         if not self.enabled:
             return
@@ -138,15 +160,23 @@ class ExternalCalendar:
         while True:
             instant = self.now().astimezone(KST)
             start = instant.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-            await self.ensure(start, start + timedelta(days=62))
+            try:
+                await self.ensure(start, start + timedelta(days=62))
+            except CacheUnavailable:
+                logger.warning("Official calendar cache is unavailable")
             await asyncio.sleep(3600)
 
-    def result(self, conn, start, end):
+    async def result(self, conn, start, end):
+        if self.cache is None:
+            rows = conn.execute(
+                "SELECT * FROM calendar_external_events WHERE active=1 AND starts_at<? AND ends_at>? ORDER BY updated_at",
+                (stamp(end), stamp(start)),
+            )
+            states = [dict(row) for row in conn.execute("SELECT * FROM calendar_external_sync")]
+        else:
+            rows, states = await self.dynamo_result(start, end)
         events = {}
-        for row in conn.execute(
-            "SELECT * FROM calendar_external_events WHERE active=1 AND starts_at<? AND ends_at>? ORDER BY updated_at",
-            (stamp(end), stamp(start)),
-        ):
+        for row in rows:
             source = row["source"]
             name = SOURCES[source][0]
             ident = f"external:{source}:{row['external_key']}"
@@ -184,14 +214,7 @@ class ExternalCalendar:
         statuses = []
         for source, (name, url) in SOURCES.items():
             buckets = [bucket for s, bucket in self.buckets(start, end) if s == source]
-            rows = [
-                dict(row)
-                for row in conn.execute(
-                    "SELECT bucket,last_attempt,last_success,last_error,item_count FROM calendar_external_sync WHERE source=?",
-                    (source,),
-                )
-                if row["bucket"] in buckets
-            ]
+            rows = [dict(row) for row in states if row["source"] == source and row["bucket"] in buckets]
             statuses.append(
                 {
                     "id": source,
@@ -203,7 +226,19 @@ class ExternalCalendar:
                         {
                             "bucket": bucket,
                             **next(
-                                (row for row in rows if row["bucket"] == bucket),
+                                (
+                                    {
+                                        key: row[key]
+                                        for key in (
+                                            "last_attempt",
+                                            "last_success",
+                                            "last_error",
+                                            "item_count",
+                                        )
+                                    }
+                                    for row in rows
+                                    if row["bucket"] == bucket
+                                ),
                                 {
                                     "last_success": None,
                                     "last_error": "",
@@ -221,8 +256,35 @@ class ExternalCalendar:
             "sources": statuses,
         }
 
+    async def dynamo_result(self, start, end):
+        keys = self.buckets(start, end)
+        values = await asyncio.gather(*(asyncio.to_thread(self.cache.load, *key) for key in keys))
+        states, rows = [], []
+        for (source, _), value in zip(keys, values, strict=True):
+            if value is None:
+                continue
+            states.append({**value, "source": source})
+            for event in value["events"]:
+                if event["starts_at"] < stamp(end) and event["ends_at"] > stamp(start):
+                    rows.append(
+                        {
+                            **event,
+                            "source": source,
+                            "external_key": event["key"],
+                            "updated_at": value["last_success"],
+                        }
+                    )
+        return sorted(rows, key=lambda row: row["updated_at"]), states
+
 
 def install_external_routes(app, db, actor, now, service):
+    async def update_cache(conn, start, end, force=False):
+        try:
+            await service.ensure(start, end, force)
+            return await service.result(conn, start, end)
+        except CacheUnavailable as error:
+            raise HTTPException(503, "공식 일정을 불러오지 못했습니다.") from error
+
     def validate(start, end):
         if (
             start.tzinfo is None
@@ -239,12 +301,12 @@ def install_external_routes(app, db, actor, now, service):
         validate(start, end)
         if not visible_units(conn, user, now()):
             return {"events": [], "sources": [], "can_refresh": False}
-        await service.ensure(start, end)
+        result = await update_cache(conn, start, end)
         user = actor(request, conn)
         # Recheck current scope after waiting on the public upstream.
         if not visible_units(conn, user, now()):
             return {"events": [], "sources": [], "can_refresh": False}
-        return {**service.result(conn, start, end), "can_refresh": bool(user["is_admin"])}
+        return {**result, "can_refresh": bool(user["is_admin"])}
 
     @app.post("/api/calendar/external/refresh")
     async def refresh(
@@ -253,8 +315,8 @@ def install_external_routes(app, db, actor, now, service):
         validate(start, end)
         if not user["is_admin"]:
             raise HTTPException(403, "선생님만 공식 일정 갱신을 요청할 수 있습니다.")
-        await service.ensure(start, end, True)
+        result = await update_cache(conn, start, end, True)
         user = actor(request, conn)
         if not user["is_admin"]:
             raise HTTPException(403, "현재 관리자 권한을 확인해 주세요.")
-        return {**service.result(conn, start, end), "can_refresh": True}
+        return {**result, "can_refresh": True}

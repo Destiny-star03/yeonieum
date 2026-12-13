@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useDismiss } from "../../shared/dismiss";
 import type { CalendarPreferences, DisplayedCalendarEvent } from "./api";
 import EventChip from "./EventChip";
 import {
@@ -11,6 +13,15 @@ import {
 } from "./dates";
 
 export type MonthScrollPosition = { week: string; fraction: number };
+/** Every month row (a bar lane or a timed chip) is 20px tall with a 2px gap. */
+const SLOT = 22;
+/** Rows that fit under the date number (36px) above the 4px padding and 1px border. */
+const slotsFor = (rowHeight: number) =>
+  Math.max(1, Math.floor((rowHeight - 36 - 5 + 2) / SLOT));
+const dayTitle = (day: string) => {
+  const date = new Date(`${day}T12:00Z`);
+  return `${date.getUTCMonth() + 1}월 ${date.getUTCDate()}일 (${"일월화수목금토"[date.getUTCDay()]})`;
+};
 type Props = {
   days: string[];
   windowStart: string;
@@ -61,6 +72,17 @@ export default function MonthGrid({
   const rowHeight = useRef(0);
   const snapTimer = useRef<number | undefined>(undefined);
   const snapFrame = useRef<number | undefined>(undefined);
+  const [slots, setSlots] = useState(4);
+  // "N개 더 보기" opens every event of that day in a small floating list.
+  const [more, setMore] = useState<{
+    day: string;
+    left: number;
+    top: number;
+    width: number;
+  } | null>(null);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const closeMore = useCallback(() => setMore(null), []);
+  useDismiss(moreRef, Boolean(more), closeMore);
 
   function stopWeekSnap() {
     window.clearTimeout(snapTimer.current);
@@ -108,6 +130,7 @@ export default function MonthGrid({
     const size = () =>
       element.firstElementChild?.getBoundingClientRect().height || 0;
     rowHeight.current = size();
+    setSlots(slotsFor(rowHeight.current));
     element.scrollTop =
       (weekOffset(windowStart, position.week) + position.fraction) *
       rowHeight.current;
@@ -119,6 +142,7 @@ export default function MonthGrid({
         ? element.scrollTop / rowHeight.current
         : 0;
       rowHeight.current = height;
+      setSlots(slotsFor(height));
       element.scrollTop = weeksScrolled * height;
     });
     observer.observe(element);
@@ -180,6 +204,7 @@ export default function MonthGrid({
         onScroll={(e) => {
           const height = rowHeight.current;
           if (!height || e.target !== e.currentTarget) return;
+          setMore(null);
           const offset = e.currentTarget.scrollTop / height;
           const index = Math.floor(offset + 1 / height);
           const centerIndex = Math.floor(
@@ -245,7 +270,9 @@ export default function MonthGrid({
             e.stopPropagation();
           } else if (
             onBlankClick &&
-            !(e.target as HTMLElement).closest(".calendar-event")
+            !(e.target as HTMLElement).closest(
+              ".calendar-event, .cal-month-more",
+            )
           ) {
             e.preventDefault();
             e.stopPropagation();
@@ -277,7 +304,42 @@ export default function MonthGrid({
             occupied[lane] = [...(occupied[lane] || []), ...item.indices];
             return { ...item, lane };
           });
-          const height = occupied.length * 22;
+          // An event just dragged here (not yet saved) is always shown; then by start time.
+          const timedByDay = week.map((day) =>
+            events
+              .filter(
+                (e) =>
+                  !spanning.includes(e) &&
+                  overlapsDay(e, day, preferences.zone),
+              )
+              .sort(
+                (a, b) =>
+                  Number(Boolean(b.pendingMove)) -
+                    Number(Boolean(a.pendingMove)) ||
+                  Date.parse(a.starts_at) - Date.parse(b.starts_at),
+              ),
+          );
+          const lanesOn = (index: number) =>
+            positioned
+              .filter((item) => item.indices.includes(index))
+              .map((item) => item.lane);
+          const rowsUsed = (index: number, cap: number) => {
+            const shown = lanesOn(index).filter((lane) => lane < cap);
+            return shown.length ? Math.max(...shown) + 1 : 0;
+          };
+          // Show every bar lane when the whole week fits; otherwise keep the last row
+          // for "더 보기" and fold the rest into it.
+          const fitsAll =
+            occupied.length <= slots &&
+            week.every(
+              (_, index) =>
+                rowsUsed(index, occupied.length) + timedByDay[index].length <=
+                slots,
+            );
+          const laneCap = fitsAll
+            ? occupied.length
+            : Math.min(occupied.length, slots - 1);
+          const shownBars = positioned.filter((item) => item.lane < laneCap);
           return (
             <div className="notion-month-week" key={week[0]}>
               {preferences.weekNumbers && (
@@ -289,39 +351,46 @@ export default function MonthGrid({
                   gridTemplateColumns: `repeat(${columns},minmax(0,1fr))`,
                 }}
               >
-                {week.map((day) => (
-                  <div
-                    className={`calendar-day ${day.slice(0, 7) !== anchor.slice(0, 7) ? "is-outside" : ""} ${day === selected ? "is-selected" : ""}`}
-                    key={day}
-                    data-date={day}
-                    onContextMenu={(e) => onContext(e, day)}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      e.dataTransfer.dropEffect = "move";
-                    }}
-                    onDrop={(e) => onDrop(e, day)}
-                    style={{ paddingTop: 36 + height }}
-                  >
-                    <button
-                      className="calendar-day-top"
-                      aria-label={`${day} ${canCreate ? "일정 추가" : "일정 보기"}`}
-                      onClick={() => onAdd(day)}
+                {week.map((day, index) => {
+                  // Timed chips start right under the date number, below only the bars that cross this day.
+                  const used = rowsUsed(index, laneCap);
+                  const hiddenBars = lanesOn(index).filter(
+                    (lane) => lane >= laneCap,
+                  ).length;
+                  const timed = timedByDay[index];
+                  const room = slots - used;
+                  const overflow = hiddenBars > 0 || timed.length > room;
+                  const visible = overflow
+                    ? timed.slice(0, Math.max(0, room - 1))
+                    : timed;
+                  const hidden = hiddenBars + timed.length - visible.length;
+                  return (
+                    <div
+                      className={`calendar-day ${day.slice(0, 7) !== anchor.slice(0, 7) ? "is-outside" : ""} ${day === selected ? "is-selected" : ""}`}
+                      key={day}
+                      data-date={day}
+                      onContextMenu={(e) => onContext(e, day)}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = "move";
+                      }}
+                      onDrop={(e) => onDrop(e, day)}
+                      style={{ paddingTop: 36 + used * SLOT }}
                     >
-                      <span className={day === today ? "is-today" : ""}>
-                        {day.endsWith("-01")
-                          ? `${Number(day.slice(5, 7))}월 1`
-                          : Number(day.slice(8))}
-                      </span>
-                      <i aria-hidden="true">＋</i>
-                    </button>
-                    <div className="calendar-day-events">
-                      {events
-                        .filter(
-                          (e) =>
-                            !spanning.includes(e) &&
-                            overlapsDay(e, day, preferences.zone),
-                        )
-                        .map((event) => (
+                      <button
+                        className="calendar-day-top"
+                        aria-label={`${day} ${canCreate ? "일정 추가" : "일정 보기"}`}
+                        onClick={() => onAdd(day)}
+                      >
+                        <span className={day === today ? "is-today" : ""}>
+                          {day.endsWith("-01")
+                            ? `${Number(day.slice(5, 7))}월 1`
+                            : Number(day.slice(8))}
+                        </span>
+                        <i aria-hidden="true">＋</i>
+                      </button>
+                      <div className="calendar-day-events">
+                        {visible.map((event) => (
                           <div
                             key={eventKey(event)}
                             onContextMenu={(e) => onContext(e, day, event)}
@@ -335,19 +404,45 @@ export default function MonthGrid({
                             />
                           </div>
                         ))}
+                        {hidden > 0 && (
+                          <button
+                            type="button"
+                            className="cal-month-more"
+                            aria-haspopup="dialog"
+                            aria-expanded={more?.day === day}
+                            onClick={(e) => {
+                              const cell = e.currentTarget
+                                .closest(".calendar-day")!
+                                .getBoundingClientRect();
+                              setMore(
+                                more?.day === day
+                                  ? null
+                                  : {
+                                      day,
+                                      left: cell.left,
+                                      top: cell.top,
+                                      width: cell.width,
+                                    },
+                              );
+                            }}
+                          >
+                            {hidden}개 더 보기
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
-              {positioned.length > 0 && (
+              {shownBars.length > 0 && (
                 <div
                   className="notion-month-bars"
                   style={{
                     gridTemplateColumns: `repeat(${columns},minmax(0,1fr))`,
-                    gridTemplateRows: `repeat(${occupied.length},20px)`,
+                    gridTemplateRows: `repeat(${laneCap},20px)`,
                   }}
                 >
-                  {positioned.map(({ event, indices, lane }) => (
+                  {shownBars.map(({ event, indices, lane }) => (
                     <div
                       key={eventKey(event)}
                       style={{
@@ -374,6 +469,66 @@ export default function MonthGrid({
           );
         })}
       </div>
+      {more &&
+        createPortal(
+          <div
+            ref={moreRef}
+            className="cal-month-popover"
+            role="dialog"
+            aria-label={`${dayTitle(more.day)} 일정`}
+            style={{
+              width: Math.max(more.width + 16, 248),
+              left: Math.min(
+                Math.max(8, more.left - 8),
+                window.innerWidth - Math.max(more.width + 16, 248) - 8,
+              ),
+              top: Math.min(
+                Math.max(8, more.top - 4),
+                window.innerHeight - 340,
+              ),
+            }}
+          >
+            <div className="cal-month-popover-head">
+              <strong>{dayTitle(more.day)}</strong>
+              <button
+                type="button"
+                className="cal-popover-close"
+                aria-label="닫기"
+                autoFocus
+                onClick={closeMore}
+              >
+                ✕
+              </button>
+            </div>
+            <div className="cal-month-popover-list">
+              {events
+                .filter((e) => overlapsDay(e, more.day, preferences.zone))
+                .map((event) => (
+                  <div
+                    key={eventKey(event)}
+                    onContextMenu={(e) => {
+                      const day = more.day;
+                      setMore(null);
+                      onContext(e, day, event);
+                    }}
+                  >
+                    <EventChip
+                      event={event}
+                      day={more.day}
+                      onOpen={(chosen) => {
+                        setMore(null);
+                        onOpen(chosen);
+                      }}
+                      bar={spanning.includes(event)}
+                      zone={preferences.zone}
+                      hour24={preferences.hour24}
+                    />
+                  </div>
+                ))}
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

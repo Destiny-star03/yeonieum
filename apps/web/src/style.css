@@ -8,22 +8,32 @@
 :root {
   font-family: Pretendard, "Malgun Gothic", sans-serif;
   font-synthesis: none;
-  color: #1f1d1b;
-  background: #f7f3ee;
-  font-size: 14px;
-  --ink: #1f1d1b;
-  --muted: #6b625b;
-  --canvas: #f7f3ee;
-  --panel: #fffdf9;
-  --line: #c9bfb4;
-  --soft: #e6ded4;
-  --card: #c9bfb4;
+  color: #1b2733;
+  background: #f5f7f9;
+  font-size: 16px;
+  --ink: #1b2733;
+  --muted: #586473;
+  --canvas: #f5f7f9;
+  --panel: #ffffff;
+  --line: #d3dae2;
+  --soft: #e8edf2;
+  --card: #d3dae2;
+  /* Campus palette: symbol blue for actions, Cornbee yellow only for the
+     "thread" that marks where you are, symbol red only for alerts. */
+  --primary: #2f6f95;
+  --primary-strong: #245a7a;
+  --thread: #f2c200;
+  --alert: #c8163f;
+  font-variant-numeric: tabular-nums;
 }
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
+  /* Korean lines break between words ("관리하세요" stays whole); very long tokens still wrap. */
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 button,
 input,
@@ -35,10 +45,12 @@ button {
   cursor: pointer;
   border: 1px solid var(--line);
   background: var(--canvas);
-  padding: 10px 14px;
+  padding: 11px 17px;
   border-radius: 8px;
   color: var(--ink);
   font-weight: 600;
+  /* 22 + 2 × 11 padding + 2 border = 46px, the same height as text fields beside it. */
+  line-height: 22px;
 }
 button:disabled {
   opacity: 0.45;
@@ -52,8 +64,8 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 3px solid var(--muted);
-  outline-offset: 3px;
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 a {
   color: inherit;
@@ -66,24 +78,24 @@ p {
   margin: 0;
 }
 h1 {
-  font-size: 24px;
+  font-size: 27px;
   font-weight: 700;
   letter-spacing: -0.8px;
   line-height: 1.45;
 }
 h2 {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 650;
   letter-spacing: -0.4px;
 }
 h3 {
-  font-size: 14px;
+  font-size: 16px;
 }
 p {
   line-height: 1.8;
 }
 small {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--muted);
   line-height: 1.7;
 }
@@ -91,7 +103,7 @@ label {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 550;
 }
 input,
@@ -102,7 +114,7 @@ textarea {
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 10px 12px;
-  min-height: 42px;
+  min-height: 46px;
   color: var(--ink);
 }
 textarea {
@@ -113,6 +125,10 @@ textarea {
   select:not([multiple]):not([size]),
   select:not([multiple]):not([size])::picker(select) {
     appearance: base-select;
+  }
+  select:not([multiple]):not([size]) {
+    /* Same text baseline as text inputs of the same height. */
+    align-items: center;
   }
   select:not([multiple]):not([size])::picker(select) {
     position-area: inline-start span-block-end;
@@ -133,7 +149,7 @@ textarea {
     border-radius: 14px;
     background: var(--panel);
     color: var(--ink);
-    box-shadow: 0 8px 30px #1f1d1b20;
+    box-shadow: 0 8px 30px #1b273320;
     font: inherit;
   }
   select:not([multiple]):not([size]) option {
@@ -156,19 +172,28 @@ form {
   flex-direction: column;
   gap: 17px;
 }
-.primary,
+.primary {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+}
+.primary:hover:not(:disabled) {
+  filter: none;
+  background: var(--primary-strong);
+  border-color: var(--primary-strong);
+}
 .danger {
-  background: var(--ink);
-  color: var(--canvas);
-  border-color: var(--ink);
+  background: var(--alert);
+  color: #ffffff;
+  border-color: var(--alert);
 }
 .muted {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.8;
 }
 .eyebrow {
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 1.5px;
   font-weight: 600;
   color: var(--muted);
@@ -177,7 +202,7 @@ form {
 .pill {
   display: inline-block;
   background: var(--soft);
-  font-size: 10px;
+  font-size: 12px;
   white-space: nowrap;
   border-radius: 5px;
   padding: 6px 9px;
@@ -192,7 +217,7 @@ form {
   background: var(--panel);
   border: 1px solid var(--soft);
   border-radius: 15px;
-  box-shadow: 0 10px 42px #1f1d1b0a;
+  box-shadow: 0 10px 42px #1b27330a;
 }
 .sidebar {
   width: 220px;
@@ -232,13 +257,13 @@ form {
 }
 .brand-wordmark {
   font-family: Pretendard, sans-serif;
-  font-size: 28px;
+  font-size: 31px;
   font-weight: 750;
   letter-spacing: -1px;
   line-height: 1.15;
 }
 .brand-logo small {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 400;
   letter-spacing: 0;
   margin: 0;
@@ -246,7 +271,7 @@ form {
   line-height: 1.5;
 }
 .workspace-label {
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 1.4px;
   color: var(--ink);
@@ -266,11 +291,11 @@ nav button {
   padding: 12px 13px;
   background: transparent;
   text-align: left;
-  font-size: 17px;
+  font-size: 19px;
   color: var(--ink);
 }
 nav button span {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 500;
 }
 nav button.active {
@@ -285,7 +310,7 @@ nav button.active {
   flex-direction: column;
   gap: 17px;
   padding: 4px 13px;
-  font-size: 11px;
+  font-size: 13px;
 }
 .future-list span {
   display: flex;
@@ -294,14 +319,14 @@ nav button.active {
   gap: 6px;
 }
 .future-list small {
-  font-size: 9px;
+  font-size: 11px;
   color: var(--ink);
 }
 .sidebar-bottom {
   display: flex;
   align-items: center;
   gap: 9px;
-  border-top: 1px solid #6b625b33;
+  border-top: 1px solid #58647333;
   margin-top: auto;
   padding: 20px 0;
 }
@@ -317,11 +342,11 @@ nav button.active {
   color: var(--ink);
 }
 .sidebar-bottom strong {
-  font-size: 11px;
+  font-size: 13px;
 }
 .sidebar-bottom small {
   display: block;
-  font-size: 9px;
+  font-size: 11px;
   max-width: 110px;
   color: var(--ink);
 }
@@ -345,7 +370,7 @@ nav button.active {
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid var(--soft);
-  font-size: 11px;
+  font-size: 13px;
   background: var(--panel);
   gap: 12px;
 }
@@ -380,18 +405,18 @@ nav button.active {
   display: none;
 }
 .page-heading .muted {
-  font-size: 12px;
+  font-size: 14px;
   margin-top: 5px;
 }
 .date-label {
-  font-size: 11px;
+  font-size: 13px;
   text-align: right;
   white-space: nowrap;
   color: var(--muted);
 }
 .date-label small {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
   margin-top: 5px;
 }
 .mobile-signout {
@@ -407,11 +432,11 @@ nav button.active {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
 }
 .dashboard-tools button {
-  font-size: 11px;
+  font-size: 13px;
   padding: 7px 10px;
   background: var(--soft);
   border: 0;
@@ -436,16 +461,16 @@ nav button.active {
   margin-bottom: 12px;
 }
 .dashboard-card-heading h2 {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 650;
 }
 .dashboard-card-heading p {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--ink);
   margin-top: 5px;
 }
 .chart-period {
-  font-size: 10px;
+  font-size: 12px;
   white-space: nowrap;
   line-height: 1.8;
   color: var(--ink);
@@ -463,7 +488,7 @@ nav button.active {
 }
 .chart-label {
   fill: var(--ink);
-  font-size: 10px;
+  font-size: 12px;
   font-family: inherit;
 }
 .chart-line {
@@ -487,7 +512,7 @@ nav button.active {
   align-items: center;
   gap: 17px;
   margin: 8px 0 0 20px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--ink);
 }
 .chart-legend span {
@@ -496,7 +521,7 @@ nav button.active {
   gap: 7px;
 }
 .chart-legend small {
-  font-size: 10px;
+  font-size: 12px;
   margin-left: auto;
   color: var(--ink);
 }
@@ -519,13 +544,13 @@ nav button.active {
   width: 190px;
 }
 .donut-number {
-  font-size: 26px;
+  font-size: 29px;
   font-weight: 700;
   fill: var(--ink);
   font-family: inherit;
 }
 .donut-caption {
-  font-size: 10px;
+  font-size: 12px;
   fill: var(--ink);
   font-family: inherit;
 }
@@ -540,7 +565,7 @@ nav button.active {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 10px;
+  font-size: 12px;
 }
 .status-legend i {
   width: 7px;
@@ -549,7 +574,7 @@ nav button.active {
   flex-shrink: 0;
 }
 .status-legend strong {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
 }
 .dashboard-summary {
@@ -566,29 +591,29 @@ nav button.active {
   gap: 15px;
 }
 .dashboard-summary article > div + div {
-  border-left: 1px solid #6b625b33;
+  border-left: 1px solid #58647333;
   padding-left: 15px;
 }
 .dashboard-summary span {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
   margin-bottom: 7px;
 }
 .dashboard-summary strong {
   display: block;
-  font-size: 22px;
+  font-size: 25px;
   line-height: 1.2;
   font-weight: 650;
   letter-spacing: -0.5px;
 }
 .dashboard-summary strong small {
-  font-size: 11px;
+  font-size: 13px;
   margin-left: 4px;
   font-weight: 400;
   color: var(--ink);
 }
 .dashboard-summary .summary-text {
-  font-size: 15px;
+  font-size: 17px;
   min-height: 26px;
   display: flex;
   align-items: center;
@@ -600,7 +625,7 @@ nav button.active {
   gap: 16px;
 }
 .table-count {
-  font-size: 10px;
+  font-size: 12px;
   white-space: nowrap;
 }
 .table-scroll {
@@ -610,11 +635,11 @@ table {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  font-size: 12px;
+  font-size: 14px;
 }
 th {
   padding: 11px 10px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--ink);
   font-weight: 600;
   background: var(--soft);
@@ -625,22 +650,22 @@ td {
   line-height: 1.8;
 }
 td small {
-  font-size: 10px;
+  font-size: 12px;
 }
 .dashboard-card table {
   table-layout: fixed;
 }
 .dashboard-card th {
   background: transparent;
-  border-bottom: 1px solid #6b625b33;
+  border-bottom: 1px solid #58647333;
   padding: 7px 7px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
 }
 .dashboard-card td {
   padding: 12px 7px;
-  border-color: #6b625b26;
-  font-size: 11px;
+  border-color: #58647326;
+  font-size: 13px;
   vertical-align: top;
   overflow-wrap: anywhere;
 }
@@ -649,11 +674,11 @@ td small {
 }
 .dashboard-card td small {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--ink);
 }
 .dashboard-card .contact-email {
-  font-size: 10px;
+  font-size: 12px;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -679,14 +704,14 @@ td small {
   width: 48%;
 }
 .table-note {
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.8;
   color: var(--ink);
   margin-top: 11px;
 }
 .dashboard-empty {
   padding: 30px 8px;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.9;
   color: var(--ink);
 }
@@ -714,7 +739,7 @@ td small {
   gap: 9px;
 }
 .count {
-  font-size: 11px;
+  font-size: 13px;
   background: var(--soft);
   color: var(--ink);
   padding: 3px 7px;
@@ -723,7 +748,7 @@ td small {
 .search {
   max-width: 350px;
   margin-bottom: 18px;
-  font-size: 11px;
+  font-size: 13px;
   gap: 6px;
 }
 .search input {
@@ -733,6 +758,47 @@ td small {
   display: grid;
   grid-template-columns: 1.2fr 1fr;
   gap: 18px;
+}
+/* 조직 · 권한: the people list beside a short role-granting form. */
+.roles-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(300px, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+.roles-main > .panel {
+  min-width: 0;
+}
+.people-panel .section-heading > button {
+  flex: none;
+  white-space: nowrap;
+}
+.grant-panel {
+  position: sticky;
+  top: 96px;
+}
+.person-roles > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 14px;
+}
+.person-roles > div + div {
+  margin-top: 4px;
+}
+.person-roles .text-button {
+  flex: none;
+  padding: 2px 6px;
+  color: var(--alert);
+}
+@media (max-width: 1100px) {
+  .roles-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .grant-panel {
+    position: static;
+  }
 }
 .assignment {
   display: flex;
@@ -749,18 +815,18 @@ td small {
   margin: 8px 0 4px;
 }
 .assignment h3 small {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 400;
   margin-left: 7px;
 }
 .assignment p,
 .assignment small {
-  font-size: 11px;
+  font-size: 13px;
 }
 .state {
   display: inline-block;
   padding: 3px 6px;
-  font-size: 9px;
+  font-size: 11px;
   border-radius: 4px;
   background: var(--soft);
   color: var(--ink);
@@ -773,14 +839,14 @@ td small {
   background: transparent;
   border: 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
   padding: 7px;
 }
 .empty {
   padding: 32px 10px;
   text-align: center;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.8;
 }
 .grant-panel .muted {
@@ -794,7 +860,7 @@ td small {
 .form-note {
   padding: 12px;
   background: var(--soft);
-  font-size: 11px;
+  font-size: 13px;
   color: var(--ink);
   border-radius: 7px;
 }
@@ -808,7 +874,7 @@ td small {
   border-left: 3px solid var(--ink);
   color: var(--ink);
   border-radius: 7px;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.8;
 }
 .panel > .error,
@@ -823,11 +889,11 @@ td small {
   border-bottom: 1px solid var(--soft);
 }
 .audit-row p {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--muted);
 }
 .audit-row small {
-  font-size: 10px;
+  font-size: 12px;
 }
 .timeline-dot {
   width: 8px;
@@ -842,7 +908,7 @@ footer {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
   padding: 23px 0 0;
 }
@@ -856,11 +922,11 @@ dialog {
   color: var(--ink);
 }
 dialog::backdrop {
-  background: #1f1d1b66;
+  background: #1b273366;
   backdrop-filter: blur(3px);
 }
 dialog form > p {
-  font-size: 12px;
+  font-size: 14px;
   margin-bottom: 8px;
 }
 .dialog-actions {
@@ -868,106 +934,196 @@ dialog form > p {
   justify-content: flex-end;
   gap: 10px;
 }
+/* Login: the workspace's own surfaces (white header, canvas, white panel) with faint
+   strands behind and one yellow thread tied to the card in the middle. */
 .login-page {
-  display: grid;
-  grid-template-columns: 1.1fr 1fr;
+  position: relative;
+  isolation: isolate;
   min-height: 100vh;
-}
-.login-story {
-  background: var(--soft);
-  padding: 6vh 7vw;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: center;
+  overflow: hidden;
+  background: var(--canvas);
   color: var(--ink);
 }
-.login-story > .brand-logo {
-  margin-bottom: 32px;
+.login-backdrop {
+  position: absolute;
+  inset: 72px 0 0;
+  width: 100%;
+  height: calc(100% - 72px);
+  z-index: -1;
 }
-.login-story > .brand-logo .brand-wordmark {
-  font-size: 36px;
+.login-strands path {
+  fill: none;
+  stroke: #c9d9e5;
+  stroke-linecap: round;
 }
-.login-story > .brand-logo img {
-  width: 47px;
-  height: 47px;
+@media (prefers-reduced-motion: no-preference) {
+  .login-strands {
+    animation: login-drift 18s ease-in-out infinite alternate;
+  }
 }
-.login-story h1 {
-  font-size: 34px;
-  line-height: 1.6;
-  letter-spacing: -1.4px;
-  margin: 12px 0 18px;
+@keyframes login-drift {
+  to {
+    transform: translate(-40px, 18px);
+  }
 }
-.login-story > p:not(.eyebrow) {
-  font-size: 14px;
-  color: var(--muted);
-}
-.mascot-card {
+/* Same bar as the workspace header: 72px, white, logo on the 27px line. */
+.login-top {
+  /* Above the card so the thread starts at the header's bottom line. */
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 72px;
   display: flex;
   align-items: center;
-  gap: 18px;
-  max-width: 420px;
-  width: 100%;
-  margin: 25px 0 0;
+  gap: 25px;
+  padding: 0 24px 0 27px;
   background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 13px;
-  padding: 12px 20px 12px 8px;
+  border-bottom: 1px solid var(--soft);
 }
-.mascot-card img {
-  display: block;
-  width: 168px;
-  height: 168px;
-  object-fit: contain;
-  flex-shrink: 0;
+.login-top .brand-wordmark {
+  font-size: 28px;
 }
-.mascot-card figcaption {
+.login-top .brand-logo img {
+  width: 32px;
+  height: 32px;
+}
+.login-top .brand-logo small {
+  display: none;
+}
+.login-school {
+  color: var(--muted);
+  font-size: 14px;
+}
+.login-school > span {
+  margin: 0 10px;
+  color: var(--line);
+}
+.login-mode {
+  margin-left: auto;
+  background: var(--canvas);
+  border: 1px solid var(--soft);
+  padding: 6px 9px;
   font-size: 12px;
   color: var(--muted);
-  line-height: 1.9;
+  border-radius: 5px;
+  white-space: nowrap;
 }
-.mascot-card figcaption strong {
+.login-card {
+  position: relative;
+  align-self: center;
+  width: min(440px, calc(100vw - 32px));
+  margin: 40px 0 24px;
+  padding: 36px 36px 28px;
+  border: 1px solid var(--soft);
+  border-radius: 14px;
+  background: var(--panel);
+}
+/* The thread of 연이음 comes down from the header and is knotted on the card. */
+.login-card::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  width: 2px;
+  height: 100vh;
+  margin-left: -1px;
+  background: var(--thread);
+}
+.login-card::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -6px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 50%;
+  background: var(--thread);
+  box-shadow: 0 0 0 4px var(--canvas);
+}
+.login-mascot {
   display: block;
-  color: var(--ink);
-  font-size: 15px;
-  margin-bottom: 5px;
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  margin: 0 auto 12px;
 }
-.story-foot {
-  margin-top: 25px;
-  font-size: 10px;
+.login-card h2 {
+  text-align: center;
+  font-size: 24px;
+  letter-spacing: -0.6px;
+  line-height: 1.35;
+}
+.login-lede {
+  text-align: center;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.6;
+  margin: 8px 0 26px;
+}
+.login-card form {
+  gap: 16px;
+}
+.login-card .text-button {
+  align-self: flex-start;
+  margin: -8px 0 -4px -7px;
+}
+.login-card .text-button:hover:not(:disabled) {
+  color: var(--ink);
+  filter: none;
+}
+.login-card .primary {
+  margin-top: 6px;
+}
+.login-card small,
+.login-card [role="status"] {
   color: var(--muted);
 }
-.login-panel {
-  max-width: 520px;
-  align-self: center;
-  padding: 45px;
-  margin: auto;
-  width: 100%;
-}
-.login-panel h2 {
-  font-size: 23px;
-  letter-spacing: -0.7px;
-  margin: 22px 0 8px;
-}
-.login-panel .muted {
-  margin-bottom: 28px;
-}
-.login-panel .primary {
-  margin-top: 8px;
+.login-card .error {
+  margin-top: 14px;
 }
 .demo-note {
-  border-top: 1px solid var(--line);
-  padding-top: 20px;
-  margin-top: 30px;
-  font-size: 10px;
-  line-height: 1.9;
+  border-top: 1px solid var(--soft);
+  padding-top: 18px;
+  margin-top: 24px;
+  font-size: 13px;
+  line-height: 1.8;
   color: var(--muted);
 }
 .demo-note code {
   color: var(--ink);
+  white-space: nowrap;
 }
-.login-panel .error {
-  margin-top: 15px;
+.login-foot {
+  padding: 0 16px 24px;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+}
+@media (max-width: 760px) {
+  .login-school {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .login-top {
+    height: 64px;
+    padding: 0 16px;
+  }
+  .login-backdrop {
+    inset: 64px 0 0;
+    height: calc(100% - 64px);
+  }
+  .login-card {
+    padding: 28px 20px 22px;
+  }
+  .login-card h2 {
+    font-size: 22px;
+  }
 }
 .loading {
   display: grid;
@@ -1005,10 +1161,10 @@ dialog form > p {
     height: 34px;
   }
   .brand-wordmark {
-    font-size: 25px;
+    font-size: 28px;
   }
   .brand-logo small {
-    font-size: 9px;
+    font-size: 11px;
   }
   .content {
     padding: 23px;
@@ -1024,7 +1180,7 @@ dialog form > p {
     padding: 17px 15px;
   }
   .chart-period {
-    font-size: 9px;
+    font-size: 11px;
   }
   .dashboard-summary {
     gap: 12px;
@@ -1041,23 +1197,6 @@ dialog form > p {
   }
   .roles-layout {
     grid-template-columns: 1fr;
-  }
-  .login-story {
-    padding: 5vh 5vw;
-  }
-  .login-story h1 {
-    font-size: 30px;
-  }
-  .mascot-card {
-    padding-right: 12px;
-    gap: 8px;
-  }
-  .mascot-card img {
-    width: 130px;
-    height: 130px;
-  }
-  .login-panel {
-    padding: 35px;
   }
 }
 @media (max-width: 850px) {
@@ -1116,14 +1255,14 @@ dialog form > p {
     margin: 0 0 18px;
   }
   .brand-wordmark {
-    font-size: 28px;
+    font-size: 31px;
   }
   .brand-logo img {
     width: 36px;
     height: 36px;
   }
   .brand-logo small {
-    font-size: 10px;
+    font-size: 12px;
   }
   .workspace-label,
   .future-list,
@@ -1139,10 +1278,10 @@ dialog form > p {
     flex: 1;
     justify-content: center;
     gap: 8px;
-    font-size: 15px;
+    font-size: 17px;
   }
   nav button span {
-    font-size: 11px;
+    font-size: 13px;
   }
   .main-column {
     border-radius: 0 0 14px 14px;
@@ -1151,7 +1290,7 @@ dialog form > p {
     height: 49px;
     padding: 0 15px;
     gap: 6px;
-    font-size: 10px;
+    font-size: 12px;
   }
   .school-identity {
     gap: 5px;
@@ -1164,20 +1303,20 @@ dialog form > p {
     padding: 0 3px;
   }
   .topbar .pill {
-    font-size: 8px;
+    font-size: 10px;
     padding: 5px;
     letter-spacing: 0;
   }
   .mobile-signout {
     display: block;
-    font-size: 10px;
+    font-size: 12px;
     padding: 5px 7px;
   }
   .content {
     padding: 21px 15px 17px;
   }
   h1 {
-    font-size: 22px;
+    font-size: 25px;
   }
   .date-label {
     display: none;
@@ -1186,15 +1325,15 @@ dialog form > p {
     margin-bottom: 14px;
   }
   .page-heading .muted {
-    font-size: 11px;
+    font-size: 13px;
   }
   .dashboard-tools {
-    font-size: 10px;
+    font-size: 12px;
     gap: 8px;
     align-items: flex-start;
   }
   .dashboard-tools button {
-    font-size: 10px;
+    font-size: 12px;
     white-space: nowrap;
     padding: 6px 8px;
   }
@@ -1211,7 +1350,7 @@ dialog form > p {
   }
   .dashboard-summary article > div + div {
     border-left: 0;
-    border-top: 1px solid #6b625b33;
+    border-top: 1px solid #58647333;
     padding: 11px 0 0;
   }
   .dashboard-summary article:last-child {
@@ -1219,17 +1358,17 @@ dialog form > p {
   }
   .dashboard-summary article:last-child > div + div {
     border-top: 0;
-    border-left: 1px solid #6b625b33;
+    border-left: 1px solid #58647333;
     padding: 0 0 0 12px;
   }
   .dashboard-summary strong {
-    font-size: 22px;
+    font-size: 25px;
   }
   .dashboard-summary span {
-    font-size: 10px;
+    font-size: 12px;
   }
   .chart-period {
-    font-size: 9px;
+    font-size: 11px;
   }
   .schedule-chart {
     height: 165px;
@@ -1237,10 +1376,10 @@ dialog form > p {
   .chart-legend {
     gap: 12px;
     margin-left: 0;
-    font-size: 9px;
+    font-size: 11px;
   }
   .chart-legend small {
-    font-size: 9px;
+    font-size: 11px;
   }
   .status-card {
     grid-template-columns: 1fr 1fr;
@@ -1256,15 +1395,15 @@ dialog form > p {
   }
   .dashboard-tables .dashboard-card th,
   .dashboard-tables .dashboard-card td {
-    font-size: 10px;
+    font-size: 12px;
     padding-left: 4px;
     padding-right: 4px;
   }
   .dashboard-card .contact-email {
-    font-size: 9px;
+    font-size: 11px;
   }
   .dashboard-card td small {
-    font-size: 9px;
+    font-size: 11px;
   }
   .panel {
     padding: 18px;
@@ -1274,66 +1413,23 @@ dialog form > p {
     align-items: flex-start;
   }
   .section-heading > .primary {
-    font-size: 10px;
+    font-size: 12px;
     padding: 9px;
     white-space: nowrap;
   }
   .date-inputs {
     grid-template-columns: 1fr;
   }
-  .login-page {
-    grid-template-columns: 1fr;
-  }
-  .login-story {
-    padding: 28px 30px;
-  }
-  .login-story h1 {
-    font-size: 26px;
-    line-height: 1.5;
-    margin: 10px 0;
-  }
-  .login-story > p:not(.eyebrow) {
-    font-size: 12px;
-  }
-  .login-story > .brand-logo {
-    margin-bottom: 24px;
-  }
-  .login-story > .brand-logo .brand-wordmark {
-    font-size: 32px;
-  }
-  .story-foot {
-    display: none;
-  }
-  .mascot-card {
-    max-width: 100%;
-    margin-top: 20px;
-    padding: 5px 12px;
-    gap: 12px;
-  }
-  .mascot-card img {
-    width: 112px;
-    height: 112px;
-  }
-  .mascot-card figcaption {
-    font-size: 11px;
-  }
-  .mascot-card figcaption strong {
-    font-size: 13px;
-  }
-  .login-panel {
-    padding: 30px;
-    max-width: 520px;
-  }
   footer {
-    font-size: 9px;
+    font-size: 11px;
     gap: 8px;
   }
   .table-note {
-    font-size: 9px;
+    font-size: 11px;
   }
   .assignment p,
   .assignment small {
-    font-size: 10px;
+    font-size: 12px;
   }
 }
 
@@ -1374,7 +1470,7 @@ dialog form > p {
   overflow-wrap: anywhere;
 }
 .organization-list strong {
-  font-size: 13px;
+  font-size: 15px;
 }
 .organization-list button {
   flex-shrink: 0;
@@ -1389,7 +1485,7 @@ dialog form > p {
   min-width: 0;
 }
 .membership-options legend {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   padding: 0 5px;
 }
@@ -1421,20 +1517,20 @@ dialog form > p {
   overflow-wrap: anywhere;
 }
 .outbox-message p {
-  font-size: 12px;
+  font-size: 14px;
   margin: 5px 0;
 }
 .outbox-message small {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
 }
 .outbox-message a {
-  font-size: 13px;
+  font-size: 15px;
   color: var(--ink);
 }
 .pending-invites {
   margin-top: 16px;
-  font-size: 12px;
+  font-size: 14px;
 }
 .invitation-page {
   max-width: 540px;
@@ -1449,7 +1545,7 @@ dialog form > p {
   margin: 30px 0 15px;
 }
 .invitation-page h1 {
-  font-size: 25px;
+  font-size: 28px;
 }
 @media (max-width: 600px) {
   .invitation-page {
@@ -1499,10 +1595,10 @@ dialog form > p {
   display: block;
 }
 .role-type-list strong {
-  font-size: 13px;
+  font-size: 15px;
 }
 .role-type-list small {
-  font-size: 10px;
+  font-size: 12px;
   margin-top: 5px;
 }
 .role-type-list button {
@@ -1536,11 +1632,11 @@ dialog form > p {
 }
 .academic-group summary {
   cursor: pointer;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 650;
 }
 .academic-group summary span {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 400;
   margin-left: 10px;
   white-space: nowrap;
@@ -1553,11 +1649,11 @@ dialog form > p {
 .academic-group li {
   padding: 10px 0;
   border-top: 1px solid var(--line);
-  font-size: 12px;
+  font-size: 14px;
 }
 .academic-group small {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
   margin-top: 5px;
 }
 .chair-badge {
@@ -1567,7 +1663,7 @@ dialog form > p {
   background: var(--ink);
   color: var(--canvas);
   padding: 3px 7px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
 }
 .academic-chair-controls {
@@ -1603,11 +1699,11 @@ dialog form > p {
 }
 .unit-list strong {
   display: block;
-  font-size: 12px;
+  font-size: 14px;
 }
 .unit-list small {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
   margin-top: 5px;
 }
 .unit-list button,
@@ -1616,33 +1712,33 @@ dialog form > p {
 }
 
 .delete-warning-title {
-  font-size: 23px;
+  font-size: 26px;
   font-weight: 800;
-  color: #8b2f23;
+  color: #b0123a;
   line-height: 1.4;
 }
 .delete-target {
-  font-size: 14px;
+  font-size: 16px;
   overflow-wrap: anywhere;
 }
 .delete-notice {
-  border-left: 4px solid #8b2f23;
-  background: #fff4f1;
+  border-left: 4px solid #b0123a;
+  background: #fdf0f3;
   padding: 15px 17px;
   border-radius: 8px;
 }
 .delete-notice h3 {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 750;
   margin: 0 0 10px;
-  color: #8b2f23;
+  color: #b0123a;
 }
 .delete-notice ul {
   margin: 0;
   padding-left: 18px;
 }
 .delete-notice li {
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.8;
   margin: 7px 0;
 }
@@ -1653,7 +1749,7 @@ dialog form > p {
   gap: 11px;
   padding: 15px;
   background: var(--soft);
-  border: 1px solid #8b2f23;
+  border: 1px solid #b0123a;
   border-radius: 9px;
   cursor: pointer;
 }
@@ -1664,10 +1760,10 @@ dialog form > p {
   padding: 0;
   margin: 1px 0 0;
   flex-shrink: 0;
-  accent-color: #8b2f23;
+  accent-color: #b0123a;
 }
 .delete-consent strong {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 750;
   line-height: 1.6;
 }
@@ -1701,7 +1797,7 @@ dialog form > p {
   overflow-wrap: anywhere;
 }
 .assignment-organizations button span {
-  font-size: 12px;
+  font-size: 14px;
   white-space: nowrap;
 }
 .assignment-organizations button[aria-pressed="true"] {
@@ -1710,6 +1806,18 @@ dialog form > p {
   border-color: var(--ink);
 }
 .assignment-group-heading {
-  font-size: 15px;
+  font-size: 17px;
   margin: 18px 0 12px;
+}
+/* Present for screen readers (chart data tables), invisible on screen. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }

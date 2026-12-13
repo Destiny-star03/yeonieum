@@ -10,7 +10,10 @@ test("워크스페이스 메뉴와 업무 카드가 기존 기능으로 연결�
   await login(page, "staff-demo");
   const nav = page.getByRole("navigation", { name: "주 메뉴" });
   await expect(
-    nav.getByRole("button", { name: "대시보드", exact: true }),
+    page.getByRole("heading", { name: "담당 선생님, 환영합니다.", level: 1 }),
+  ).toBeVisible();
+  await expect(
+    nav.getByRole("button", { name: "홈", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   expect(
     await page.evaluate(() =>
@@ -18,7 +21,7 @@ test("워크스페이스 메뉴와 업무 카드가 기존 기능으로 연결�
         .getPropertyValue("--canvas")
         .trim(),
     ),
-  ).toBe("#f7f3ee");
+  ).toBe("#f5f7f9");
   await mkdir("../../local-data/preview", { recursive: true });
   await page.screenshot({
     path: "../../local-data/preview/workspace-desktop.png",
@@ -64,7 +67,7 @@ test("워크스페이스 메뉴와 업무 카드가 기존 기능으로 연결�
         path: "../../local-data/preview/workspace-library-mobile.png",
         fullPage: true,
       });
-    await nav.getByRole("button", { name: "대시보드", exact: true }).click();
+    await nav.getByRole("button", { name: "홈", exact: true }).click();
     if (width === 390)
       await page.screenshot({
         path: "../../local-data/preview/workspace-mobile.png",

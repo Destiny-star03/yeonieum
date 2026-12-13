@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode, type Ref } from "react";
 import Brand from "../../shared/Brand";
 import type { Person, Workspace } from "../../shared/api";
 import WorkspaceIcon from "./WorkspaceIcon";
@@ -11,6 +11,8 @@ type Props = {
   user: Person;
   tab: string;
   canAudit: boolean;
+  showKnowledge: boolean;
+  sectionNavigationRef: Ref<HTMLDivElement>;
   onNavigate: (tab: string) => void;
   onActivity: () => void;
   onLogout: () => void;
@@ -18,11 +20,13 @@ type Props = {
   children: ReactNode;
 };
 const groups = [
-  { label: "워크스페이스", items: [{ id: "overview", label: "대시보드" }] },
+  { label: "워크스페이스", items: [{ id: "overview", label: "홈" }] },
   {
     label: "기록과 업무",
     items: [
       { id: "documents", label: "자료실" },
+      { id: "drafting", label: "AI 문서 작성" },
+      { id: "knowledge", label: "AI 자료 안내" },
       { id: "budgets", label: "예산 · 정산" },
       { id: "handovers", label: "인수인계" },
     ],
@@ -40,6 +44,8 @@ export default function WorkspaceShell({
   user,
   tab,
   canAudit,
+  showKnowledge,
+  sectionNavigationRef,
   onNavigate,
   onActivity,
   onLogout,
@@ -47,6 +53,7 @@ export default function WorkspaceShell({
   children,
 }: Props) {
   const [collapsed, setCollapsed] = useState(false);
+  const isLibrary = tab === "documents";
   const own = workspace.assignments.filter(
     (a) => a.user_id === user.id && a.effective,
   );
@@ -66,7 +73,7 @@ export default function WorkspaceShell({
       "역할 미부여";
   return (
     <div
-      className={`app-shell workspace-shell ${collapsed ? "is-collapsed" : ""}`}
+      className={`app-shell workspace-shell ${collapsed ? "is-collapsed" : ""} ${isLibrary ? "is-documents" : ""}`}
     >
       <a className="workspace-skip" href="#workspace-content">
         본문으로 바로가기
@@ -83,7 +90,9 @@ export default function WorkspaceShell({
           연암공과대학교 <span>/</span> 학생자치기구 통합 운영
         </span>
         <div className="workspace-header-actions">
-          <span className="workspace-demo">로컬 시연</span>
+          {user.sandbox_role ? null : (
+            <span className="workspace-demo">로컬 시연</span>
+          )}
           <NotificationBell key={user.id} onOpenTarget={onOpenNotification} />
           <div
             className="workspace-account"
@@ -126,27 +135,38 @@ export default function WorkspaceShell({
           {groups.map((group) => (
             <div className="workspace-nav-group" key={group.label}>
               <p className="workspace-nav-label">{group.label}</p>
-              {group.items.map((item) => (
-                <button
-                  key={item.id}
-                  aria-label={item.label}
-                  aria-current={tab === item.id ? "page" : undefined}
-                  className={tab === item.id ? "active" : ""}
-                  disabled={item.id === "activity" && !canAudit}
-                  title={item.label}
-                  onClick={() =>
-                    item.id === "activity" ? onActivity() : onNavigate(item.id)
-                  }
-                >
-                  <WorkspaceIcon name={item.id} />
-                  <span className="workspace-nav-text">{item.label}</span>
-                  {item.id === "roles" && (
-                    <small className="workspace-nav-count">
-                      {workspace.users.length}
-                    </small>
-                  )}
-                </button>
-              ))}
+              {group.items
+                .filter((item) => item.id !== "knowledge" || showKnowledge)
+                .map((item) => (
+                  <Fragment key={item.id}>
+                    <button
+                      aria-label={item.label}
+                      aria-current={tab === item.id ? "page" : undefined}
+                      className={tab === item.id ? "active" : ""}
+                      disabled={item.id === "activity" && !canAudit}
+                      title={item.label}
+                      onClick={() =>
+                        item.id === "activity"
+                          ? onActivity()
+                          : onNavigate(item.id)
+                      }
+                    >
+                      <WorkspaceIcon name={item.id} />
+                      <span className="workspace-nav-text">{item.label}</span>
+                      {item.id === "roles" && (
+                        <small className="workspace-nav-count">
+                          {workspace.users.length}
+                        </small>
+                      )}
+                    </button>
+                    {item.id === "documents" && isLibrary && (
+                      <div
+                        ref={sectionNavigationRef}
+                        className="workspace-section-navigation"
+                      />
+                    )}
+                  </Fragment>
+                ))}
             </div>
           ))}
         </nav>
@@ -163,20 +183,8 @@ export default function WorkspaceShell({
             <small>역할을 부여받으면 담당 단체가 표시됩니다.</small>
           )}
         </div>
-        <div className="workspace-sidebar-note">
-          <span className="workspace-note-dot" />
-          기록을 잇고, 다음을 준비합니다.
-          <small>담당 범위에 맞는 업무를 확인하세요.</small>
-        </div>
       </aside>
       <div className="main-column workspace-main">
-        <div className="workspace-banner">
-          <span>
-            <i />
-            담당자는 바뀌어도, 우리의 기록은 이어지도록.
-          </span>
-          <small>{user.is_admin ? "전체 운영 현황" : "나의 업무 공간"}</small>
-        </div>
         <div id="workspace-content" className="workspace-body" tabIndex={-1}>
           {children}
         </div>

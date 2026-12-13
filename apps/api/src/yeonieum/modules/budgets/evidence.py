@@ -53,8 +53,9 @@ async def stage_evidence(store: FileStore, filename: str, chunks: AsyncIterable[
         raise
 
 
-def link_evidence(conn, user, row, staged: StagedEvidence, now: datetime) -> dict:
+def link_evidence(store: FileStore, conn, user, row, staged: StagedEvidence, now: datetime) -> dict:
     """Link a staged file inside the caller's expense transaction."""
+    store.publish(staged.key, staged.checksum)
     record_id = str(uuid4())
     conn.execute(
         "INSERT INTO expense_evidence VALUES (?,?,?,?,?,?,?,?)",
@@ -96,8 +97,8 @@ def evidence_response(store: FileStore, row, *, inline: bool = False) -> FileRes
         media_type = PREVIEW_MEDIA_TYPES.get(Path(filename).suffix.lower())
         if media_type is None:
             raise HTTPException(415, "PDF와 PNG·JPEG 이미지만 미리 볼 수 있습니다.")
-    return FileResponse(
-        store.verified(row),
+    return store.response(
+        row,
         media_type=media_type,
         filename=filename,
         content_disposition_type="inline" if inline else "attachment",

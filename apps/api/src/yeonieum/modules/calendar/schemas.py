@@ -88,6 +88,7 @@ class EventInput(StrictModel):
         "mint",
         "sky",
         "blue",
+        "indigo",
         "violet",
         "pink",
     ] = "default"

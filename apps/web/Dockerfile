@@ -8,5 +8,10 @@ COPY public/ public/
 COPY src/ src/
 RUN npm run build
 
-FROM caddy:2.11.9-alpine
+FROM caddy:2.11.9-alpine AS web
 COPY --from=build /app/dist/ /srv/
+
+FROM web AS sandbox
+COPY Caddyfile.sandbox /etc/caddy/Caddyfile
+
+FROM web AS server-pc

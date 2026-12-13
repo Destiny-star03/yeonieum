@@ -25,6 +25,7 @@ export type LibraryDocument = LibraryMetadata & {
   revision: number;
   can_manage: boolean;
   can_move: boolean;
+  is_favorite: boolean;
   filename: string;
   size: number;
   folder_name?: string | null;
@@ -45,11 +46,13 @@ export type LibraryOption = {
 };
 export type LibraryOptions = {
   units: LibraryOption[];
-  organizations: { id: string; name: string }[];
+  organizations: { id: string; name: string; can_read_shared: boolean }[];
   extensions: string[];
   max_size: number;
   years?: number[];
 };
+export type FolderColor =
+  "red" | "orange" | "yellow" | "green" | "blue" | "indigo" | "violet";
 export type LibraryFolder = {
   id: string;
   org_id: string;
@@ -58,6 +61,8 @@ export type LibraryFolder = {
   name: string;
   audience: "private" | "organization";
   created_by: string;
+  color: FolderColor;
+  can_remove: boolean;
 };
 export const metadataOf = (row: LibraryDocument): LibraryMetadata => ({
   unit_id: row.unit_id,

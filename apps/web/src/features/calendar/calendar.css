@@ -1,21 +1,21 @@
 .calendar-workspace,
 .cal-picker-popover,
 .cal-repeat-dialog {
-  font-size: calc(14px + 1pt);
-}
-:is(.calendar-workspace, .cal-picker-popover, .cal-repeat-dialog) :where(h2) {
   font-size: calc(16px + 1pt);
 }
+:is(.calendar-workspace, .cal-picker-popover, .cal-repeat-dialog) :where(h2) {
+  font-size: calc(18px + 1pt);
+}
 :is(.calendar-workspace, .cal-picker-popover, .cal-repeat-dialog) :where(h3) {
-  font-size: calc(14px + 1pt);
+  font-size: calc(16px + 1pt);
 }
 :is(.calendar-workspace, .cal-picker-popover, .cal-repeat-dialog)
   :where(label) {
-  font-size: calc(13px + 1pt);
+  font-size: calc(15px + 1pt);
 }
 :is(.calendar-workspace, .cal-picker-popover, .cal-repeat-dialog)
   :where(small, .muted) {
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
 }
 .calendar-workspace {
   background: var(--panel);
@@ -36,22 +36,22 @@
 .calendar-dialog-eyebrow {
   display: block;
   color: var(--muted);
-  font-size: calc(9px + 1pt);
+  font-size: calc(11px + 1pt);
   letter-spacing: 1.4px;
   margin-bottom: 6px;
 }
 .calendar-title h2 {
-  font-size: calc(21px + 1pt);
+  font-size: calc(23px + 1pt);
   font-weight: 750;
 }
 .calendar-title p {
   margin-top: 5px;
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
   color: var(--muted);
 }
 .calendar-add {
   white-space: nowrap;
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
   padding: 10px 15px;
 }
 .calendar-layout {
@@ -75,16 +75,16 @@
 }
 .calendar-today-card > span {
   color: var(--muted);
-  font-size: calc(9px + 1pt);
+  font-size: calc(11px + 1pt);
   letter-spacing: 1.5px;
 }
 .calendar-today-card strong {
-  font-size: calc(32px + 1pt);
+  font-size: calc(36px + 1pt);
   font-weight: 650;
   line-height: 1.2;
 }
 .calendar-today-card small {
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
 }
 .calendar-scope-heading {
   display: flex;
@@ -93,10 +93,10 @@
   margin-bottom: 8px;
 }
 .calendar-scope-heading h3 {
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
 }
 .calendar-scope-heading button {
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
   padding: 3px;
 }
 .calendar-scope {
@@ -104,7 +104,7 @@
   align-items: center;
   gap: 2px;
   padding: 1px 0;
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
 }
 .cal-icon {
   width: 15px;
@@ -163,16 +163,25 @@
   background: var(--muted);
 }
 .calendar-dot.calendar-tone-0 {
-  background: #6b625b;
+  background: #e5484d;
 }
 .calendar-dot.calendar-tone-1 {
-  background: #c9bfb4;
+  background: #f08c2e;
 }
 .calendar-dot.calendar-tone-2 {
-  background: #1f1d1b;
+  background: #e8b500;
 }
 .calendar-dot.calendar-tone-3 {
-  background: #9d9082;
+  background: #3fa66b;
+}
+.calendar-dot.calendar-tone-4 {
+  background: #2f7fd8;
+}
+.calendar-dot.calendar-tone-5 {
+  background: #4b5bbd;
+}
+.calendar-dot.calendar-tone-6 {
+  background: #8e5bd0;
 }
 .calendar-selected {
   margin-top: 24px;
@@ -180,15 +189,15 @@
   border-top: 1px solid var(--soft);
 }
 .calendar-selected > span {
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
   color: var(--muted);
 }
 .calendar-selected h3 {
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
   margin: 7px 0 12px;
 }
 .calendar-selected p {
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
   color: var(--muted);
   padding: 10px 0 15px;
 }
@@ -217,15 +226,15 @@
 .calendar-selected li strong {
   display: block;
   overflow-wrap: anywhere;
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
   font-weight: 600;
 }
 .calendar-selected li small {
   display: block;
-  font-size: calc(9px + 1pt);
+  font-size: calc(11px + 1pt);
 }
 .calendar-day-create {
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
   background: transparent;
   color: var(--muted);
   padding: 7px 0;
@@ -234,10 +243,10 @@
 .calendar-timezone {
   display: block;
   margin-top: 25px;
-  font-size: calc(9px + 1pt);
+  font-size: calc(11px + 1pt);
 }
 .calendar-no-role {
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
   color: var(--muted);
   line-height: 1.8;
 }
@@ -258,7 +267,7 @@
   gap: 17px;
 }
 .calendar-month-title h3 {
-  font-size: calc(19px + 1pt);
+  font-size: calc(21px + 1pt);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -272,12 +281,12 @@
   padding: 0;
   width: 25px;
   height: 30px;
-  font-size: calc(23px + 1pt);
+  font-size: calc(26px + 1pt);
   color: var(--muted);
 }
 .calendar-today {
   padding: 6px 10px;
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
   background: var(--panel);
   border-color: var(--soft);
   border-radius: 5px;
@@ -295,12 +304,12 @@
   color: var(--muted);
   border-radius: 4px;
   padding: 5px 10px;
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
 }
 .calendar-view button[aria-pressed="true"] {
   background: var(--panel);
   color: var(--ink);
-  box-shadow: 0 1px 4px #1f1d1b0b;
+  box-shadow: 0 1px 4px #1b27330b;
 }
 .calendar-grid {
   display: grid;
@@ -308,7 +317,7 @@
   border-top: 1px solid var(--soft);
 }
 .calendar-weekday {
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
   text-align: center;
   padding: 10px 0;
   border-bottom: 1px solid var(--soft);
@@ -327,13 +336,13 @@
   border-right: 0;
 }
 .calendar-day.is-outside {
-  background: #f7f3ee6b;
+  background: #f5f7f96b;
 }
 .calendar-day.is-outside .calendar-day-top {
   color: var(--line);
 }
 .calendar-day.is-selected {
-  background: #e6ded433;
+  background: #e8edf233;
 }
 .calendar-day-top {
   display: flex;
@@ -344,7 +353,7 @@
   border: 0;
   background: transparent;
   border-radius: 0;
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
   font-weight: 500;
 }
 .calendar-day-top > span {
@@ -389,32 +398,44 @@
   line-height: 1.4;
 }
 .calendar-event strong {
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   font-weight: 550;
 }
 .calendar-event-time {
-  font-size: calc(8px + 1pt);
+  font-size: calc(10px + 1pt);
   flex-shrink: 0;
   opacity: 0.8;
 }
 .calendar-event.calendar-tone-0 {
-  background: #e6ded4;
-  color: #1f1d1b;
+  background: #fbe3e4;
+  color: #8a1f23;
 }
 .calendar-event.calendar-tone-1 {
-  background: #f0ebe5;
-  color: #4d453e;
+  background: #fdebd9;
+  color: #8a4610;
 }
 .calendar-event.calendar-tone-2 {
-  background: #6b625b;
-  color: #fffdf9;
+  background: #fbf1c7;
+  color: #6b5200;
 }
 .calendar-event.calendar-tone-3 {
-  background: #c9bfb4;
-  color: #1f1d1b;
+  background: #dcf1e4;
+  color: #1e5a37;
+}
+.calendar-event.calendar-tone-4 {
+  background: #dde9f9;
+  color: #1d4c86;
+}
+.calendar-event.calendar-tone-5 {
+  background: #e2e5f7;
+  color: #2f3a85;
+}
+.calendar-event.calendar-tone-6 {
+  background: #ece2f8;
+  color: #55307f;
 }
 .calendar-grid-week .calendar-day {
   min-height: 340px;
@@ -436,18 +457,18 @@
   justify-content: space-between;
   gap: 15px;
   padding: 14px 20px;
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
   color: var(--muted);
 }
 .calendar-bottom small {
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
   white-space: nowrap;
 }
 .calendar-feedback {
   margin: 0 18px 15px;
 }
 .calendar-loading {
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
   color: var(--muted);
   margin: 0 20px 12px;
 }
@@ -458,10 +479,10 @@
   margin-bottom: 0;
 }
 .calendar-dialog h2 {
-  font-size: calc(22px + 1pt);
+  font-size: calc(25px + 1pt);
 }
 .calendar-dialog label {
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
 }
 .calendar-dialog .calendar-check {
   display: flex;
@@ -494,20 +515,20 @@
   flex: 1;
 }
 .calendar-dialog-actions > button {
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
 }
 .calendar-delete-warning {
-  background: #fff4f1;
-  color: #8b2f23;
-  border-left: 3px solid #8b2f23;
+  background: #fdf0f3;
+  color: #b0123a;
+  border-left: 3px solid #b0123a;
   border-radius: 6px;
   padding: 13px;
 }
 .calendar-delete-warning strong {
-  font-size: calc(13px + 1pt);
+  font-size: calc(15px + 1pt);
 }
 .calendar-delete-warning p {
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
   margin-top: 5px;
 }
 .calendar-delete-warning > div {
@@ -517,7 +538,7 @@
   margin-top: 10px;
 }
 .calendar-delete-warning button {
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
 }
 @media (max-width: 1250px) {
   .calendar-layout {
@@ -570,14 +591,14 @@
     gap: 12px;
   }
   .calendar-title h2 {
-    font-size: calc(19px + 1pt);
+    font-size: calc(21px + 1pt);
   }
   .calendar-title p {
     max-width: 190px;
-    font-size: calc(10px + 1pt);
+    font-size: calc(12px + 1pt);
   }
   .calendar-add {
-    font-size: calc(10px + 1pt);
+    font-size: calc(12px + 1pt);
     padding: 8px 9px;
   }
   .calendar-sidebar {
@@ -586,7 +607,7 @@
   }
   .calendar-scope-heading h3,
   .calendar-scope {
-    font-size: calc(10px + 1pt);
+    font-size: calc(12px + 1pt);
   }
   .calendar-toolbar {
     padding: 14px 12px;
@@ -597,7 +618,7 @@
     gap: 7px;
   }
   .calendar-month-title h3 {
-    font-size: calc(16px + 1pt);
+    font-size: calc(18px + 1pt);
   }
   .calendar-paging {
     gap: 0;
@@ -606,12 +627,12 @@
     width: 20px;
   }
   .calendar-today {
-    font-size: calc(10px + 1pt);
+    font-size: calc(12px + 1pt);
     padding: 5px 7px;
   }
   .calendar-view button {
     padding: 4px 7px;
-    font-size: calc(10px + 1pt);
+    font-size: calc(12px + 1pt);
   }
   .calendar-day {
     min-height: 86px;
@@ -619,7 +640,7 @@
   }
   .calendar-day-top {
     padding: 4px 3px;
-    font-size: calc(10px + 1pt);
+    font-size: calc(12px + 1pt);
   }
   .calendar-day-top > span {
     min-width: 22px;
@@ -636,25 +657,25 @@
     padding: 4px 3px;
   }
   .calendar-event strong {
-    font-size: calc(8px + 1pt);
+    font-size: calc(10px + 1pt);
   }
   .calendar-weekday {
-    font-size: calc(10px + 1pt);
+    font-size: calc(12px + 1pt);
   }
   .calendar-bottom {
     padding: 12px;
     flex-direction: column;
     gap: 5px;
-    font-size: calc(9px + 1pt);
+    font-size: calc(11px + 1pt);
   }
   .calendar-bottom small {
-    font-size: calc(9px + 1pt);
+    font-size: calc(11px + 1pt);
   }
   .calendar-dialog {
     padding: 20px;
   }
   .calendar-dialog-actions > button {
-    font-size: calc(11px + 1pt);
+    font-size: calc(13px + 1pt);
     padding: 9px;
   }
   .calendar-grid-week .calendar-day {
@@ -675,14 +696,14 @@
     padding: 18px 15px;
   }
   .calendar-mobile-agenda h3 {
-    font-size: calc(12px + 1pt);
+    font-size: calc(14px + 1pt);
     display: flex;
     align-items: center;
     gap: 7px;
     margin-bottom: 10px;
   }
   .calendar-mobile-agenda h3 > span {
-    font-size: calc(10px + 1pt);
+    font-size: calc(12px + 1pt);
     background: var(--canvas);
     padding: 2px 6px;
     border-radius: 4px;
@@ -715,27 +736,27 @@
   }
   .calendar-mobile-agenda strong {
     display: block;
-    font-size: calc(12px + 1pt);
+    font-size: calc(14px + 1pt);
     overflow-wrap: anywhere;
   }
   .calendar-mobile-agenda small {
     display: block;
-    font-size: calc(10px + 1pt);
+    font-size: calc(12px + 1pt);
     margin-top: 4px;
   }
   .calendar-mobile-agenda p {
-    font-size: calc(11px + 1pt);
+    font-size: calc(13px + 1pt);
     color: var(--muted);
   }
 }
 
-/* Notion-style calendar workspace in Yeonieum's original linen palette. */
+/* Notion-style calendar workspace in the campus palette. */
 .notion-calendar {
-  --cal-side: 190px;
+  --cal-side: 218px;
   --cal-context: 292px;
-  --cal-grid-date-size: 12px;
-  --cal-event-title-size: 12px;
-  --cal-event-time-size: 10px;
+  --cal-grid-date-size: 14px;
+  --cal-event-title-size: 14px;
+  --cal-event-time-size: 12px;
 }
 .notion-calendar.sidebar-hidden {
   --cal-side: 0px;
@@ -748,7 +769,7 @@
   min-height: 75px;
 }
 .notion-calendar .calendar-title h2 {
-  font-size: calc(20px + 1pt);
+  font-size: calc(22px + 1pt);
 }
 .cal-header-tools {
   display: flex;
@@ -759,7 +780,7 @@
   background: transparent;
   border: 0;
   padding: 5px 8px;
-  font-size: calc(18px + 1pt);
+  font-size: calc(20px + 1pt);
   color: var(--muted);
 }
 .notion-calendar .calendar-layout {
@@ -796,7 +817,7 @@
   margin-bottom: 13px;
 }
 .cal-mini strong {
-  font-size: 13px;
+  font-size: 15px;
   margin-right: auto;
 }
 .cal-mini > div:first-child > button {
@@ -804,7 +825,7 @@
   background: transparent;
   width: 21px;
   padding: 0;
-  font-size: calc(18px + 1pt);
+  font-size: calc(20px + 1pt);
   color: var(--muted);
 }
 .cal-mini-grid {
@@ -815,17 +836,24 @@
 .cal-mini-grid > span {
   text-align: center;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
   padding-bottom: 5px;
 }
 .cal-mini-grid > button {
+  /* Square cells so today's circle stays round and clear of its neighbours. */
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  width: min(100%, 26px);
+  aspect-ratio: 1;
   border: 0;
   background: transparent;
   border-radius: 50%;
   padding: 0;
-  height: 23px;
-  font-size: var(--cal-grid-date-size);
+  font-size: 13px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
 }
 .cal-mini-grid > button.is-outside {
   color: var(--line);
@@ -847,14 +875,14 @@
   gap: 8px;
 }
 .cal-sidebar-selected > small {
-  font-size: calc(9px + 1pt);
+  font-size: calc(11px + 1pt);
 }
 .cal-sidebar-selected > strong {
-  font-size: 13px;
+  font-size: 15px;
 }
 .notion-calendar .calendar-scope,
 .notion-calendar .calendar-scope-heading h3 {
-  font-size: 13px;
+  font-size: 15px;
 }
 .notion-calendar .calendar-toolbar {
   min-height: 74px;
@@ -877,7 +905,7 @@
   width: 55px;
   min-height: 29px;
   padding: 4px 7px;
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
   background: var(--canvas);
   border-color: var(--soft);
 }
@@ -888,7 +916,7 @@
   list-style: none;
   cursor: pointer;
   padding: 5px 7px;
-  font-size: calc(17px + 1pt);
+  font-size: calc(19px + 1pt);
   color: var(--muted);
 }
 .cal-view-settings > summary::-webkit-details-marker {
@@ -904,20 +932,20 @@
   border: 1px solid var(--soft);
   background: var(--panel);
   border-radius: 9px;
-  box-shadow: 0 7px 25px #1f1d1b14;
+  box-shadow: 0 7px 25px #1b273314;
   display: grid;
   gap: 12px;
 }
 .cal-view-settings label {
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
 }
 .cal-view-settings select {
   min-height: 32px;
   padding: 6px 8px;
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
 }
 .cal-view-settings > div > button {
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
   padding: 7px;
 }
 .cal-tool-button {
@@ -927,7 +955,7 @@
   color: var(--muted);
   padding: 5px 6px;
   min-width: 25px;
-  font-size: calc(17px + 1pt);
+  font-size: calc(19px + 1pt);
 }
 .cal-tool-button b {
   position: absolute;
@@ -938,7 +966,7 @@
   padding: 1px 3px;
   background: var(--ink);
   color: var(--canvas);
-  font-size: calc(8px + 1pt);
+  font-size: calc(10px + 1pt);
 }
 .calendar-canvas {
   min-width: 0;
@@ -987,6 +1015,8 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  /* MonthGrid's slotsFor() counts this 4px plus the 1px bottom border. */
+  padding-bottom: 4px;
 }
 .notion-month .calendar-day-top {
   position: absolute;
@@ -1023,11 +1053,74 @@
   padding: 2px 4px;
   border-radius: 4px;
 }
+/* Month cells never scroll: rows are 20px + 2px like the bars, and what does not fit
+   folds into "N개 더 보기". */
 .notion-month .calendar-day-events {
   min-height: 0;
-  max-height: 150px;
+  max-height: none;
+  overflow: hidden;
+  gap: 2px;
+  padding: 0 2px;
+}
+.notion-month .calendar-day-events .calendar-event {
+  height: 20px;
+  padding: 0 4px;
+  line-height: 18px;
+}
+.cal-month-more {
+  flex: none;
+  height: 20px;
+  width: 100%;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 20px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cal-month-more:hover,
+.cal-month-more[aria-expanded="true"] {
+  filter: none;
+  background: var(--soft);
+}
+.cal-month-popover {
+  position: fixed;
+  /* Above the enlarged calendar (65), below context menus (200). */
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  max-height: 332px;
+  padding: 10px 8px 8px;
+  border: 1px solid var(--soft);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 14px 34px #1b273324;
+}
+.cal-month-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px 8px;
+}
+.cal-month-popover-head strong {
+  font-size: 15px;
+}
+.cal-month-popover-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   overflow-y: auto;
-  padding: 0 3px;
+}
+.cal-month-popover-list .calendar-event {
+  min-height: 24px;
+  padding: 2px 6px;
 }
 .notion-calendar .calendar-event {
   background: var(--event-bg, var(--soft));
@@ -1052,102 +1145,122 @@
   line-height: 1.25;
 }
 .notion-calendar .calendar-tone-0 {
-  --event-bg: #e6ded4;
-  --event-fg: #1f1d1b;
-  --event-mark: #6b625b;
+  --event-bg: #fbe3e4;
+  --event-fg: #8a1f23;
+  --event-mark: #e5484d;
 }
 .notion-calendar .calendar-tone-1 {
-  --event-bg: #f0ebe5;
-  --event-fg: #4d453e;
-  --event-mark: #a19180;
+  --event-bg: #fdebd9;
+  --event-fg: #8a4610;
+  --event-mark: #f08c2e;
 }
 .notion-calendar .calendar-tone-2 {
-  --event-bg: #6b625b;
-  --event-fg: #fffdf9;
-  --event-mark: #6b625b;
+  --event-bg: #fbf1c7;
+  --event-fg: #6b5200;
+  --event-mark: #e8b500;
 }
 .notion-calendar .calendar-tone-3 {
-  --event-bg: #c9bfb4;
-  --event-fg: #1f1d1b;
-  --event-mark: #85796c;
+  --event-bg: #dcf1e4;
+  --event-fg: #1e5a37;
+  --event-mark: #3fa66b;
 }
-.notion-calendar .cal-color-sand {
-  --event-bg: #e6ded4;
-  --event-fg: #1f1d1b;
-  --event-mark: #9d8b76;
+.notion-calendar .calendar-tone-4 {
+  --event-bg: #dde9f9;
+  --event-fg: #1d4c86;
+  --event-mark: #2f7fd8;
 }
-.notion-calendar .cal-color-stone {
-  --event-bg: #c9bfb4;
-  --event-fg: #1f1d1b;
-  --event-mark: #6b625b;
+.notion-calendar .calendar-tone-5 {
+  --event-bg: #e2e5f7;
+  --event-fg: #2f3a85;
+  --event-mark: #4b5bbd;
 }
-.notion-calendar .cal-color-ink {
-  --event-bg: #1f1d1b;
-  --event-fg: #fffdf9;
-  --event-mark: #1f1d1b;
-}
-.notion-calendar .cal-color-clay {
-  --event-bg: #ead9ce;
-  --event-fg: #5c4133;
-  --event-mark: #956e55;
+.notion-calendar .calendar-tone-6 {
+  --event-bg: #ece2f8;
+  --event-fg: #55307f;
+  --event-mark: #8e5bd0;
 }
 .notion-calendar .cal-color-red {
-  --event-bg: #f7dddd;
-  --event-fg: #712929;
-  --event-mark: #d74c4c;
+  --event-bg: #fbe3e4;
+  --event-fg: #8a1f23;
+  --event-mark: #e5484d;
 }
 .notion-calendar .cal-color-orange {
-  --event-bg: #f9e5d6;
-  --event-fg: #754020;
-  --event-mark: #e78540;
+  --event-bg: #fdebd9;
+  --event-fg: #8a4610;
+  --event-mark: #f08c2e;
 }
 .notion-calendar .cal-color-yellow {
-  --event-bg: #f8edc8;
-  --event-fg: #65511b;
-  --event-mark: #ba9221;
+  --event-bg: #fbf1c7;
+  --event-fg: #6b5200;
+  --event-mark: #e8b500;
 }
 .notion-calendar .cal-color-green {
-  --event-bg: #daeee2;
-  --event-fg: #25583b;
-  --event-mark: #55ad7c;
-}
-.notion-calendar .cal-color-mint {
-  --event-bg: #dff2eb;
-  --event-fg: #285e4d;
-  --event-mark: #5d9e89;
-}
-.notion-calendar .cal-color-sky {
-  --event-bg: #dceef6;
-  --event-fg: #28536c;
-  --event-mark: #55a8d0;
+  --event-bg: #dcf1e4;
+  --event-fg: #1e5a37;
+  --event-mark: #3fa66b;
 }
 .notion-calendar .cal-color-blue {
-  --event-bg: #dfe8f8;
-  --event-fg: #304e80;
-  --event-mark: #527fce;
+  --event-bg: #dde9f9;
+  --event-fg: #1d4c86;
+  --event-mark: #2f7fd8;
+}
+.notion-calendar .cal-color-indigo {
+  --event-bg: #e2e5f7;
+  --event-fg: #2f3a85;
+  --event-mark: #4b5bbd;
 }
 .notion-calendar .cal-color-violet {
-  --event-bg: #eae2f6;
-  --event-fg: #594078;
-  --event-mark: #9875d2;
+  --event-bg: #ece2f8;
+  --event-fg: #55307f;
+  --event-mark: #8e5bd0;
 }
 .notion-calendar .cal-color-pink {
-  --event-bg: #f4e2ed;
-  --event-fg: #78435e;
-  --event-mark: #bd6895;
+  --event-bg: #f9e1ed;
+  --event-fg: #7d2a54;
+  --event-mark: #d6609a;
+}
+.notion-calendar .cal-color-mint {
+  --event-bg: #d9f3ee;
+  --event-fg: #1c5d50;
+  --event-mark: #2fb39a;
+}
+.notion-calendar .cal-color-sky {
+  --event-bg: #dbf0fa;
+  --event-fg: #1d5878;
+  --event-mark: #36a3d9;
+}
+.notion-calendar .cal-color-sand {
+  --event-bg: #f1ece4;
+  --event-fg: #5a4c3a;
+  --event-mark: #b8a58c;
+}
+.notion-calendar .cal-color-stone {
+  --event-bg: #e8edf2;
+  --event-fg: #2f3b48;
+  --event-mark: #8894a1;
+}
+.notion-calendar .cal-color-clay {
+  --event-bg: #f3e6de;
+  --event-fg: #6a3f2a;
+  --event-mark: #b07a5e;
+}
+.notion-calendar .cal-color-ink {
+  --event-bg: #1b2733;
+  --event-fg: #ffffff;
+  --event-mark: #1b2733;
 }
 .cal-color-field {
   display: grid;
   gap: 6px;
-  font-size: 13px;
+  font-size: 15px;
 }
 .cal-color-trigger {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
   text-align: left;
-  padding: 7px;
+  padding: 7px 7px 7px 6px;
   background: transparent;
   border-color: transparent;
 }
@@ -1161,7 +1274,11 @@
   white-space: nowrap;
 }
 .cal-color-trigger > span:last-child {
+  /* Same arrow, size and right inset as the select arrows below it. */
   margin-left: auto;
+  margin-right: 1px;
+  color: var(--muted);
+  font-size: 9.5px;
 }
 .cal-color-trigger i,
 .cal-color-default i {
@@ -1178,7 +1295,7 @@
   border-radius: 14px;
 }
 .cal-color-org {
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
   color: var(--muted);
   margin: 0 6px 9px;
   overflow-wrap: anywhere;
@@ -1191,7 +1308,7 @@
   background: var(--canvas);
   padding: 9px;
   border: 0;
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
   text-align: left;
 }
 .cal-color-default > span:last-child {
@@ -1199,7 +1316,7 @@
 }
 .cal-color-caption {
   color: var(--muted);
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
   margin: 14px 6px 6px;
 }
 .cal-dropdown-options {
@@ -1264,7 +1381,7 @@
   height: 20px;
   border-radius: 6px;
   border: 1px solid #0002;
-  font-size: calc(13px + 1pt);
+  font-size: calc(15px + 1pt);
 }
 .cal-color-swatch.is-selected {
   border-color: var(--muted);
@@ -1278,14 +1395,14 @@
 }
 .cal-repeat-mark {
   margin-left: auto;
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
   flex-shrink: 0;
 }
 .cal-week-number {
   position: absolute;
   top: 27px;
   left: 4px;
-  font-size: calc(7px + 1pt);
+  font-size: calc(9px + 1pt);
   color: var(--muted);
   z-index: 2;
 }
@@ -1299,6 +1416,10 @@
   align-items: stretch;
   min-width: var(--time-min, 400px);
   border-bottom: 1px solid var(--soft);
+  /* Reserve the same scrollbar width as the hour body so day columns line up exactly. */
+  overflow: hidden;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
 }
 .cal-time-head > button {
   display: flex;
@@ -1321,7 +1442,7 @@
   font-weight: 600;
   width: 28px;
   height: 28px;
-  font-size: calc(17px + 1pt);
+  font-size: calc(19px + 1pt);
 }
 .cal-time-head strong.is-today {
   background: var(--ink);
@@ -1330,17 +1451,20 @@
 .cal-time-zone-label {
   display: grid;
   place-items: center;
-  font-size: calc(8px + 1pt);
+  font-size: calc(10px + 1pt);
   color: var(--muted);
 }
 .cal-all-day {
   display: grid;
   min-width: var(--time-min, 400px);
   border-bottom: 1px solid var(--soft);
+  overflow: hidden;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
 }
 .cal-all-day > span {
   padding: 9px 3px;
-  font-size: calc(9px + 1pt);
+  font-size: calc(11px + 1pt);
   color: var(--muted);
 }
 .cal-all-day > div {
@@ -1356,6 +1480,9 @@
   min-width: var(--time-min, 400px);
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
 }
 .cal-time-columns {
   display: grid;
@@ -1367,7 +1494,7 @@
 .cal-hour-labels > span {
   position: absolute;
   right: 4px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
   transform: translateY(-50%);
 }
@@ -1387,7 +1514,7 @@
   padding: 0;
   margin: 0;
   border: 0;
-  border-bottom: 1px dashed #e6ded466;
+  border-bottom: 1px dashed #e8edf266;
   border-radius: 0;
   background: transparent;
 }
@@ -1395,7 +1522,7 @@
   border-bottom: 1px solid var(--soft);
 }
 .cal-time-slot:hover {
-  background: #e6ded455;
+  background: #e8edf255;
 }
 .cal-timed-block {
   position: absolute;
@@ -1455,7 +1582,7 @@
   height: 7px;
   cursor: ns-resize;
   opacity: 0;
-  background: #1f1d1b22;
+  background: #1b273322;
 }
 .cal-timed-block:hover .cal-resize-handle {
   opacity: 1;
@@ -1463,7 +1590,7 @@
 .cal-now-line {
   position: absolute;
   height: 1px;
-  background: #a15d48;
+  background: var(--alert);
   left: 0;
   right: 0;
   pointer-events: none;
@@ -1476,7 +1603,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #a15d48;
+  background: var(--alert);
 }
 .cal-context-search {
   position: sticky;
@@ -1485,6 +1612,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  /* Same height as the calendar toolbar so both bottom rules form one line. */
+  min-height: 74px;
   padding: 13px 12px;
   border-bottom: 1px solid var(--soft);
   background: var(--panel);
@@ -1494,20 +1623,26 @@
   padding: 6px 8px;
   border: 0;
   background: var(--canvas);
-  font-size: 12px;
+  font-size: 14px;
 }
 .cal-context-search button {
+  /* Same 31px as the search field beside it. */
+  display: grid;
+  place-items: center;
+  width: 31px;
+  height: 31px;
+  flex-shrink: 0;
   border: 0;
   background: transparent;
-  padding: 4px;
-  font-size: calc(11px + 1pt);
+  padding: 0;
+  font-size: calc(13px + 1pt);
   color: var(--muted);
 }
 .cal-shortcuts {
   padding: 23px 17px;
 }
 .cal-shortcuts h3 {
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
   margin-bottom: 17px;
 }
 .cal-shortcuts > div {
@@ -1515,12 +1650,12 @@
   justify-content: space-between;
   gap: 10px;
   margin: 13px 0;
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
   color: var(--muted);
 }
 .cal-shortcuts kbd,
 .cal-context-menu kbd {
-  font-size: calc(8px + 1pt);
+  font-size: calc(10px + 1pt);
   background: var(--soft);
   color: var(--muted);
   padding: 2px 4px;
@@ -1528,7 +1663,7 @@
   white-space: nowrap;
 }
 .cal-shortcuts p {
-  font-size: calc(9px + 1pt);
+  font-size: calc(11px + 1pt);
   color: var(--muted);
   border-top: 1px solid var(--soft);
   padding-top: 16px;
@@ -1548,7 +1683,7 @@
   gap: 10px;
 }
 .cal-editor-heading h2 {
-  font-size: 13px;
+  font-size: 15px;
 }
 .cal-editor-heading > div {
   display: flex;
@@ -1564,7 +1699,7 @@
 .cal-event-menu summary {
   cursor: pointer;
   list-style: none;
-  font-size: calc(20px + 1pt);
+  font-size: calc(22px + 1pt);
   padding: 0 6px;
 }
 .cal-event-menu > div {
@@ -1577,7 +1712,7 @@
   background: var(--panel);
   border-radius: 6px;
   z-index: 9;
-  box-shadow: 0 6px 20px #1f1d1b10;
+  box-shadow: 0 6px 20px #1b273310;
 }
 .cal-event-menu > div > button {
   display: block;
@@ -1586,7 +1721,7 @@
   background: transparent;
   border: 0;
   text-align: left;
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
 }
 .cal-editor-title {
   font-weight: 650;
@@ -1594,7 +1729,7 @@
   border: 0;
 }
 .cal-editor-note {
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
   color: var(--muted);
   padding: 0 2px;
 }
@@ -1607,7 +1742,7 @@
   min-width: 0;
 }
 .notion-event-editor label {
-  font-size: 13px;
+  font-size: 15px;
   gap: 6px;
 }
 .notion-event-editor select,
@@ -1615,7 +1750,7 @@
 .notion-event-editor textarea {
   min-height: 33px;
   padding: 7px 8px;
-  font-size: 13px;
+  font-size: 15px;
   min-width: 0;
 }
 .notion-event-editor textarea {
@@ -1623,7 +1758,7 @@
 }
 .notion-event-editor input.cal-editor-title {
   min-height: 40px;
-  font-size: 14px;
+  font-size: 16px;
 }
 .notion-event-editor .calendar-date-inputs {
   gap: 9px;
@@ -1643,12 +1778,14 @@
   align-items: center;
   gap: 5px;
   min-width: 0;
+  /* Clock on the shared 7px icon inset; time text lands on the 31px text column. */
+  padding-left: 7px;
 }
 .cal-period-clock,
 .cal-period-arrow {
   color: var(--muted);
   flex-shrink: 0;
-  font-size: calc(15px + 1pt);
+  font-size: calc(17px + 1pt);
 }
 .cal-period-clock {
   width: 16px;
@@ -1662,7 +1799,7 @@
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
-  font-size: 13px;
+  font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
 .notion-event-editor .cal-time-input:hover:not(:disabled),
@@ -1672,7 +1809,7 @@
 }
 .cal-period-duration {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.4;
   min-width: 0;
 }
@@ -1684,14 +1821,14 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 3px;
-  padding-left: 18px;
+  padding-left: 28px;
 }
 .cal-date-trigger {
   border: 0;
   border-radius: 7px;
   background: transparent;
   padding: 6px 3px;
-  font-size: 13px;
+  font-size: 15px;
   white-space: nowrap;
   text-align: left;
   min-width: 0;
@@ -1708,13 +1845,13 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  margin-left: 18px;
+  margin-left: 23px;
   padding: 6px 8px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
 }
 .cal-time-settings-toggle:hover:not(:disabled),
 .cal-time-settings-toggle:focus-visible {
@@ -1800,12 +1937,12 @@
   display: grid;
   align-content: start;
   gap: 6px;
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
 }
 .cal-repeat-field {
   display: grid;
   gap: 6px;
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
 }
 .cal-repeat-trigger {
   display: flex;
@@ -1829,7 +1966,7 @@
   text-align: left;
   width: 100%;
   padding: 9px 10px;
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
 }
 .cal-repeat-picker .cal-repeat-option-check {
   width: 15px;
@@ -1856,18 +1993,18 @@
   border-radius: 16px;
   background: var(--panel);
   color: var(--ink);
-  box-shadow: 0 15px 60px #1f1d1b33;
+  box-shadow: 0 15px 60px #1b273333;
   overflow: auto;
 }
 .cal-repeat-dialog::backdrop {
-  background: #1f1d1b55;
+  background: #1b273355;
 }
 .cal-repeat-dialog form {
   display: grid;
   gap: 20px;
 }
 .cal-repeat-dialog h2 {
-  font-size: calc(18px + 1pt);
+  font-size: calc(20px + 1pt);
   margin: 0;
 }
 .cal-repeat-interval {
@@ -1875,13 +2012,13 @@
   grid-template-columns: 70px 110px auto;
   align-items: center;
   gap: 9px;
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
 }
 .cal-repeat-weekdays {
   display: flex;
   gap: 6px;
   align-items: center;
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
 }
 .cal-repeat-weekdays button {
   display: grid;
@@ -1892,7 +2029,7 @@
   border: 1px solid var(--soft);
   border-radius: 50%;
   background: var(--canvas);
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
 }
 .cal-repeat-weekdays button[aria-pressed="true"] {
   background: var(--muted);
@@ -1905,7 +2042,7 @@
   margin: 0;
   display: grid;
   gap: 17px;
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
 }
 .cal-repeat-ending legend {
   padding-bottom: 15px;
@@ -1935,7 +2072,7 @@
 .cal-repeat-ending .cal-date-trigger {
   min-width: 0;
   max-width: 190px;
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
 }
 .cal-repeat-dialog-actions {
   display: flex;
@@ -1962,7 +2099,7 @@
   gap: 13px;
 }
 .cal-external-sources h3 {
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
   margin: 0;
 }
 .cal-external-sources > div {
@@ -1974,7 +2111,7 @@
   flex-direction: row;
   align-items: center;
   gap: 7px;
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
   margin: 0;
 }
 .cal-external-sources .calendar-dot {
@@ -1982,7 +2119,7 @@
 }
 .cal-external-sources small,
 .cal-external-sources a {
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
   line-height: 1.5;
   color: var(--muted);
 }
@@ -2001,16 +2138,16 @@
   gap: 18px;
 }
 .cal-external-detail h2 {
-  font-size: calc(18px + 1pt);
+  font-size: calc(20px + 1pt);
   overflow-wrap: anywhere;
 }
 .cal-external-detail p,
 .cal-external-detail a {
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
   line-height: 1.7;
 }
 .cal-external-detail .cal-external-badge {
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
   color: var(--muted);
 }
 .cal-picker-popover {
@@ -2025,14 +2162,14 @@
   border-radius: 14px;
   background: var(--panel);
   color: var(--ink);
-  box-shadow: 0 8px 30px #1f1d1b20;
-  font-size: calc(12px + 1pt);
+  box-shadow: 0 8px 30px #1b273320;
+  font-size: calc(14px + 1pt);
 }
 .cal-picker-popover button {
   border: 0;
   background: transparent;
   color: inherit;
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
   border-radius: 8px;
   padding: 0;
 }
@@ -2052,7 +2189,7 @@
 .cal-date-picker header button {
   width: 27px;
   height: 27px;
-  font-size: calc(20px + 1pt);
+  font-size: calc(22px + 1pt);
   color: var(--muted);
 }
 .cal-picker-weekdays,
@@ -2065,7 +2202,7 @@
 .cal-picker-weekdays {
   margin-bottom: 5px;
   color: var(--muted);
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
 }
 .cal-picker-weekdays span {
   padding: 4px 0;
@@ -2100,7 +2237,7 @@
 .cal-date-picker footer button {
   padding: 5px 7px;
   color: var(--muted);
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
 }
 .cal-time-picker {
   width: min(224px, calc(100vw - 16px));
@@ -2124,21 +2261,21 @@
 }
 .cal-time-picker button > span + span {
   color: var(--muted);
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
 }
 .cal-time-picker .is-active,
 .cal-time-picker button[aria-selected="true"] {
   background: var(--canvas);
 }
 .notion-event-editor small {
-  font-size: calc(9px + 1pt);
+  font-size: calc(11px + 1pt);
   line-height: 1.7;
 }
 .cal-inline-action {
   text-align: left;
   border: 0;
   background: transparent;
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
   color: var(--muted);
   padding: 5px 0;
 }
@@ -2155,7 +2292,7 @@
   border: 1px solid transparent;
   border-radius: 5px;
   background: transparent;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 550;
   line-height: 1.5;
   text-align: left;
@@ -2219,17 +2356,22 @@ button.cal-editor-inline-row {
   border: 0;
   margin: 0;
   padding: 0;
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
 }
 .cal-editor-calendar {
   gap: 4px;
 }
 .cal-editor-calendar .calendar-date-inputs {
-  padding-inline: 7px;
+  /* One per row: "일정 상세 공개" no longer wraps inside a half-width select. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding-inline: 0;
 }
 .cal-editor-calendar select {
   background: transparent;
   border-color: transparent;
+  padding-left: 30px;
+  white-space: nowrap;
 }
 .cal-editor-calendar select:is(:hover, :focus, :open) {
   background: var(--canvas);
@@ -2263,7 +2405,7 @@ button.cal-editor-inline-row {
   padding: 8px 0;
 }
 .cal-option-list label {
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
   font-weight: 400;
 }
 .cal-link-row {
@@ -2277,12 +2419,12 @@ button.cal-editor-inline-row {
   border: 0;
   background: transparent;
   color: var(--muted);
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
 }
 .cal-editor-links {
   display: grid;
   gap: 6px;
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
 }
 .cal-editor-links a {
   display: block;
@@ -2309,18 +2451,18 @@ button.cal-editor-inline-row {
   background: var(--panel);
 }
 .notion-event-editor .calendar-dialog-actions button {
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
   padding: 8px;
 }
 .cal-search-results {
   padding: 18px 14px;
 }
 .cal-search-results h3 {
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
   margin-bottom: 12px;
 }
 .cal-search-results p {
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
   color: var(--muted);
 }
 .cal-search-results > button {
@@ -2335,12 +2477,12 @@ button.cal-editor-inline-row {
 }
 .cal-search-results strong {
   display: block;
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
   overflow-wrap: anywhere;
 }
 .cal-search-results small {
   display: block;
-  font-size: calc(9px + 1pt);
+  font-size: calc(11px + 1pt);
   margin-top: 5px;
 }
 .cal-context-menu {
@@ -2351,7 +2493,7 @@ button.cal-editor-inline-row {
   background: var(--panel);
   border: 1px solid var(--soft);
   border-radius: 9px;
-  box-shadow: 0 7px 28px #1f1d1b22;
+  box-shadow: 0 7px 28px #1b273322;
 }
 .cal-context-menu > button {
   display: flex;
@@ -2361,7 +2503,7 @@ button.cal-editor-inline-row {
   border: 0;
   background: transparent;
   padding: 10px 8px;
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
   text-align: left;
 }
 .cal-context-menu > button:hover {
@@ -2382,15 +2524,42 @@ button.cal-editor-inline-row {
   background: var(--panel);
   border: 1px solid var(--soft);
   border-radius: 9px;
-  box-shadow: 0 8px 25px #1f1d1b18;
+  box-shadow: 0 8px 25px #1b273318;
 }
 .cal-reminder-popover h3 {
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
+}
+/* Popover title row with its ✕ close button. */
+.cal-popover-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin-bottom: 15px;
+}
+.cal-popover-close {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  min-height: 0;
+  margin: -6px -8px -6px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+}
+.cal-popover-close:hover:not(:disabled) {
+  filter: none;
+  background: var(--soft);
+  color: var(--ink);
 }
 .cal-reminder-popover p,
 .cal-reminder-popover > small {
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
   color: var(--muted);
 }
 .cal-reminder-popover > div {
@@ -2409,15 +2578,15 @@ button.cal-editor-inline-row {
 }
 .cal-reminder-popover strong {
   display: block;
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
 }
 .cal-reminder-popover small {
   display: block;
-  font-size: calc(9px + 1pt);
+  font-size: calc(11px + 1pt);
   margin-top: 4px;
 }
 .cal-reminder-popover > div > button:last-child {
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
   padding: 5px 7px;
 }
 .cal-command-dialog {
@@ -2431,7 +2600,7 @@ button.cal-editor-inline-row {
   margin-bottom: 16px;
 }
 .cal-command-head h2 {
-  font-size: calc(17px + 1pt);
+  font-size: calc(19px + 1pt);
 }
 .cal-command-head button {
   border: 0;
@@ -2450,20 +2619,20 @@ button.cal-editor-inline-row {
   width: 100%;
   text-align: left;
   padding: 12px 5px;
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
 }
 .cal-command-dialog kbd {
   background: var(--canvas);
   border: 1px solid var(--soft);
   border-radius: 4px;
   padding: 3px 6px;
-  font-size: calc(10px + 1pt);
+  font-size: calc(12px + 1pt);
 }
 .cal-jump-dialog {
   width: min(360px, calc(100% - 26px));
 }
 .cal-jump-dialog h2 {
-  font-size: calc(18px + 1pt);
+  font-size: calc(20px + 1pt);
 }
 .cal-jump-dialog form > div {
   display: flex;
@@ -2475,11 +2644,11 @@ button.cal-editor-inline-row {
   max-height: calc(100dvh - 24px);
   margin: auto;
   padding: clamp(16px, 5vw, 24px);
-  box-shadow: 0 15px 60px #1f1d1b33;
+  box-shadow: 0 15px 60px #1b273333;
 }
 .cal-repeat-change-dialog h2 {
   margin: 0;
-  font-size: calc(18px + 1pt);
+  font-size: calc(20px + 1pt);
   overflow-wrap: anywhere;
 }
 .cal-repeat-change-dialog form {
@@ -2488,7 +2657,7 @@ button.cal-editor-inline-row {
 .cal-repeat-change-dialog .cal-repeat-change-error {
   margin: 0;
   color: #982c23;
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
 }
 .cal-repeat-change-scopes {
   display: grid;
@@ -2501,7 +2670,7 @@ button.cal-editor-inline-row {
 .cal-repeat-change-scopes label {
   flex-direction: row;
   align-items: center;
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
 }
 .cal-repeat-change-scopes input {
   width: 16px;
@@ -2519,7 +2688,7 @@ button.cal-editor-inline-row {
   margin: 0;
   padding-top: 14px;
   border-top: 1px solid var(--line);
-  font-size: calc(12px + 1pt);
+  font-size: calc(14px + 1pt);
 }
 .cal-repeat-change-times dt,
 .cal-repeat-change-times s {
@@ -2548,7 +2717,7 @@ button.cal-editor-inline-row {
 }
 .cal-repeat-change-actions button {
   padding: 7px 9px;
-  font-size: calc(11px + 1pt);
+  font-size: calc(13px + 1pt);
 }
 .cal-repeat-change-actions .cal-repeat-change-cancel {
   margin-right: auto;
@@ -2619,7 +2788,7 @@ button.cal-editor-inline-row {
 }
 @media (max-width: 1450px) {
   .notion-calendar {
-    --cal-side: 172px;
+    --cal-side: 200px;
     --cal-context: 270px;
   }
   .notion-calendar.sidebar-hidden {
@@ -2650,12 +2819,12 @@ button.cal-editor-inline-row {
     width: min(410px, 100vw);
     max-height: none;
     height: 100dvh;
-    box-shadow: -5px 0 25px #1f1d1b22;
+    box-shadow: -5px 0 25px #1b273322;
   }
 }
 @media (max-width: 900px) {
   .notion-calendar {
-    --cal-side: 155px;
+    --cal-side: 176px;
   }
   .notion-calendar.sidebar-hidden {
     --cal-side: 0px;
@@ -2676,8 +2845,8 @@ button.cal-editor-inline-row {
 }
 @media (max-width: 700px) {
   .notion-calendar {
-    --cal-grid-date-size: 11px;
-    --cal-event-title-size: 11px;
+    --cal-grid-date-size: 13px;
+    --cal-event-title-size: 13px;
   }
   .notion-calendar .calendar-header {
     padding: 16px 13px;
@@ -2688,11 +2857,11 @@ button.cal-editor-inline-row {
     gap: 3px;
   }
   .cal-header-tools > button:not(.primary) {
-    font-size: calc(16px + 1pt);
+    font-size: calc(18px + 1pt);
     padding: 4px;
   }
   .notion-calendar .calendar-title h2 {
-    font-size: calc(18px + 1pt);
+    font-size: calc(20px + 1pt);
   }
   .notion-calendar .calendar-layout {
     display: flex;
@@ -2718,6 +2887,12 @@ button.cal-editor-inline-row {
   .notion-calendar .calendar-scope-heading button {
     display: none;
   }
+  /* The calendar chips wrap on one row; the official-calendar block takes its own full row. */
+  .notion-calendar .calendar-sidebar > .cal-external-sources {
+    flex-basis: 100%;
+    margin: 6px 0 0;
+    padding-top: 12px;
+  }
   .notion-calendar .calendar-toolbar {
     padding: 12px 8px;
     gap: 7px;
@@ -2726,13 +2901,13 @@ button.cal-editor-inline-row {
     gap: 3px;
   }
   .notion-calendar .calendar-month-title h3 {
-    font-size: 18px;
+    font-size: 20px;
   }
   .cal-toolbar-actions {
     gap: 1px;
   }
   .cal-tool-button {
-    font-size: calc(16px + 1pt);
+    font-size: calc(18px + 1pt);
     padding: 4px;
   }
   .cal-toolbar-actions > select {

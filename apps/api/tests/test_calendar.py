@@ -164,6 +164,7 @@ def test_event_color_palette_persists_and_rejects_unknown_values(calendar):
         "mint",
         "sky",
         "blue",
+        "indigo",
         "violet",
         "pink",
     ]
@@ -714,14 +715,16 @@ def test_invalid_links_participants_and_reminders_are_rejected(calendar, extra):
 def test_calendar_linking_does_not_grant_document_access(calendar):
     c, path, clock, app = calendar
     conn = connect(path)
-    for ident, target, title in [
-        ("calendar-own-doc", "software-1-A", "가상 반 자료"),
-        ("calendar-other-doc", "student", "외부 단체 자료"),
+    # The class rep's own private file: the teacher manages every organization but never
+    # reads someone's private files, so the link must stay hidden from the teacher.
+    for ident, target, title, audience, owner in [
+        ("calendar-own-doc", "software-1-A", "가상 반 자료", "private", "rep"),
+        ("calendar-other-doc", "student", "외부 단체 자료", "unit", "teacher"),
     ]:
         org = conn.execute("SELECT org_id FROM units WHERE id=?", (target,)).fetchone()[0]
         conn.execute(
-            "INSERT INTO documents (id,org_id,unit_id,title,description,academic_year,category,folder,event,audience,created_by,created_at,updated_at,current_version) VALUES (?,?,?,?,'',?,'','','','unit','teacher',?,?,1)",
-            (ident, org, target, title, clock[0].year, clock[0].isoformat(), clock[0].isoformat()),
+            "INSERT INTO documents (id,org_id,unit_id,title,description,academic_year,category,folder,event,audience,created_by,created_at,updated_at,current_version) VALUES (?,?,?,?,'',?,'','','',?,?,?,?,1)",
+            (ident, org, target, title, clock[0].year, audience, owner, clock[0].isoformat(), clock[0].isoformat()),
         )
     conn.close()
     login(c, "student-rep")

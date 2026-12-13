@@ -19,21 +19,25 @@
   background: var(--canvas);
   color: var(--ink);
 }
+/* Unread count: a clear red pill on the bell's corner, readable at a glance. */
 .workspace-notification-count {
   position: absolute;
-  top: 0;
-  right: -4px;
+  top: -5px;
+  right: -7px;
   display: grid;
   place-items: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 3px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
   border: 2px solid var(--panel);
-  border-radius: 12px;
-  background: #914638;
-  color: white;
-  font-size: 9px;
-  font-weight: 700;
+  border-radius: 999px;
+  background: var(--alert);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 .workspace-notification-popover {
   position: absolute;
@@ -63,13 +67,13 @@
 }
 .workspace-notification-popover h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: 18px;
 }
 .workspace-notification-popover header span,
 .workspace-notification-popover > p,
 .workspace-notification-entry small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
 }
 .workspace-notification-popover > p {
   margin: 12px 16px;
@@ -93,7 +97,7 @@
   border-top: 1px solid var(--soft);
 }
 .workspace-notification-popover li[data-unread="true"] {
-  background: #f3ebe0;
+  background: #eef2f5;
 }
 .workspace-notification-entry {
   display: grid;
@@ -113,7 +117,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
 }
 .workspace-notification-kind svg {

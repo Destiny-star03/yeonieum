@@ -8,16 +8,22 @@ from uuid import uuid4
 
 from fastapi import Depends, HTTPException, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
-from starlette.responses import FileResponse
 
 from yeonieum.core.database import audit, stamp, transaction
 from yeonieum.modules.access.policy import unit
-from yeonieum.modules.documents.folders import folder_for, install_folder_routes, validate_folder
+from yeonieum.modules.documents.folders import (
+    can_view_folder,
+    find_or_create_shared_folder,
+    folder_for,
+    install_folder_routes,
+    validate_folder,
+)
 from yeonieum.modules.documents.policy import (
     can_manage,
     can_move,
     can_read,
     creation_options,
+    organization_access,
     validate_audience,
 )
 from yeonieum.modules.documents.preview import file_preview
@@ -26,10 +32,11 @@ from yeonieum.modules.documents.reader import READER_ERRORS, read_content, read_
 from yeonieum.modules.documents.schemas import (
     MAX_FILE_SIZE,
     Change,
+    Favorite,
     Metadata,
     Move,
+    MoveInto,
     RestoreVersion,
-    StaffScope,
     Update,
     Upload,
 )
@@ -40,18 +47,18 @@ from yeonieum.modules.documents.storage import (
     valid_filename,
     validate_content,
 )
-from yeonieum.modules.notifications.service import notify_document
+from yeonieum.modules.notifications.service import DOCUMENT_EVENT, document_event
 
 
-def install_document_routes(app, db, actor, now, storage_root):
-    store = FileStore(storage_root)
-    print_preview = PrintPreview(storage_root)
+def install_document_routes(app, db, actor, now, store: FileStore, outbox):
+    print_preview = PrintPreview(store.root)
     install_folder_routes(app, db, actor, now)
 
     def document(conn, ident, user, manage=False, include_trash=False):
         row = conn.execute("SELECT * FROM documents WHERE id=?", (ident,)).fetchone()
         if (
             not row
+            or row["purged_at"]
             or not (can_manage if manage else can_read)(conn, user, row, now())
             or (row["deleted_at"] and not include_trash)
         ):
@@ -82,6 +89,11 @@ def install_document_routes(app, db, actor, now, storage_root):
             "can_move": can_move(conn, user, row, now()),
             "filename": latest["filename"],
             "size": latest["size"],
+            # Favorites are personal: each person sees only their own star.
+            "is_favorite": conn.execute(
+                "SELECT 1 FROM document_favorites WHERE user_id=? AND document_id=?", (user["id"], row["id"])
+            ).fetchone()
+            is not None,
             "folder_name": conn.execute(
                 "SELECT name FROM document_folders WHERE id=?", (row["folder_id"],)
             ).fetchone()[0]
@@ -105,68 +117,33 @@ def install_document_routes(app, db, actor, now, storage_root):
 
     @app.get("/api/documents/options")
     def options(user=Depends(actor), conn=Depends(db)):
-        available = creation_options(conn, user, now())
+        instant = now()
+        available = creation_options(conn, user, instant)
         organizations = {row["org_id"] for row in available}
-        years = {now().astimezone(timezone(timedelta(hours=9))).year}
+        shared = {ident for ident in organizations if organization_access(conn, user, ident, instant)}
+        years = {instant.astimezone(timezone(timedelta(hours=9))).year}
         for row in conn.execute("SELECT * FROM documents WHERE deleted_at IS NULL"):
-            if can_read(conn, user, row, now()):
+            if can_read(conn, user, row, instant):
                 years.add(row["academic_year"])
                 organizations.add(row["org_id"])
+                if row["audience"] != "private":
+                    shared.add(row["org_id"])
         for row in conn.execute("SELECT * FROM document_folders"):
-            try:
-                folder_for(conn, row["id"], user, now())
-            except HTTPException:
-                continue
-            years.add(row["academic_year"])
+            if can_view_folder(conn, row, user, instant):
+                years.add(row["academic_year"])
+                organizations.add(row["org_id"])
+                if row["audience"] == "organization":
+                    shared.add(row["org_id"])
         return {
             "units": available,
             "organizations": [
-                {"id": ident, "name": unit(conn, ident)["name"]} for ident in sorted(organizations)
+                {"id": ident, "name": unit(conn, ident)["name"], "can_read_shared": ident in shared}
+                for ident in sorted(organizations)
             ],
             "extensions": sorted(EXTENSIONS),
             "max_size": MAX_FILE_SIZE,
             "years": sorted(years, reverse=True),
         }
-
-    @app.get("/api/documents/staff-scopes")
-    def staff_scopes(user=Depends(actor), conn=Depends(db)):
-        if not user["is_admin"]:
-            raise HTTPException(403, "담당 선생님만 자료 관리 범위를 설정할 수 있습니다.")
-        return [
-            {
-                "unit_id": r["id"],
-                "name": r["name"],
-                "enabled": bool(
-                    conn.execute(
-                        "SELECT 1 FROM document_staff_scopes WHERE user_id=? AND unit_id=? AND active=1",
-                        (user["id"], r["id"]),
-                    ).fetchone()
-                ),
-            }
-            for r in conn.execute("SELECT * FROM units WHERE kind='organization' AND active=1 ORDER BY name")
-        ]
-
-    @app.post("/api/documents/staff-scopes")
-    def set_staff_scope(data: StaffScope, user=Depends(actor), conn=Depends(db)):
-        with transaction(conn):
-            if not user["is_admin"]:
-                raise HTTPException(403, "담당 선생님만 자료 관리 범위를 설정할 수 있습니다.")
-            target = unit(conn, data.unit_id)
-            if target["kind"] != "organization" or not target["active"]:
-                raise HTTPException(422, "운영 중인 단체를 선택해 주세요.")
-            conn.execute(
-                "INSERT INTO document_staff_scopes VALUES (?,?,?) ON CONFLICT(user_id,unit_id) DO UPDATE SET active=excluded.active",
-                (user["id"], data.unit_id, int(data.enabled)),
-            )
-            audit(
-                conn,
-                user,
-                target["org_id"],
-                "document.staff-scope-changed",
-                target["id"],
-                {"enabled": data.enabled},
-            )
-        return {"ok": True}
 
     @app.get("/api/documents")
     def listing(
@@ -177,11 +154,13 @@ def install_document_routes(app, db, actor, now, storage_root):
         folder: str = Query(default="", max_length=120),
         event: str = Query(default="", max_length=120),
         folder_id: str | None = Query(default=None, max_length=100),
+        folder_group: str = Query(default="", max_length=100),
         audience: str = Query(default="all", pattern="^(all|private|organization)$"),
         file_type: str = Query(default="", max_length=12),
         sort: str = Query(default="updated", pattern="^(updated|name|size)$"),
         descending: bool = True,
         trash: bool = False,
+        favorite: bool = False,
         offset: int = Query(default=0, ge=0),
         limit: int = Query(default=20, ge=1, le=100),
         user=Depends(actor),
@@ -189,22 +168,53 @@ def install_document_routes(app, db, actor, now, storage_root):
     ):
         if folder_id and folder_id != "root":
             folder_for(conn, folder_id, user, now())
+        # A year-level folder name stands for that top-level shared folder in every organization.
+        grouped = (
+            {
+                row["id"]
+                for row in conn.execute(
+                    """SELECT * FROM document_folders WHERE parent_id IS NULL AND audience='organization'
+                       AND lower(name)=lower(?)""",
+                    (folder_group.strip(),),
+                )
+                if (academic_year is None or row["academic_year"] == academic_year)
+                and can_view_folder(conn, row, user, now())
+            }
+            if folder_group.strip()
+            else None
+        )
         query = q.strip().casefold()
         folders = (
             {row["id"]: row for row in conn.execute("SELECT id,parent_id,name FROM document_folders")}
             if query
             else {}
         )
+        starred = (
+            {
+                r[0]
+                for r in conn.execute(
+                    "SELECT document_id FROM document_favorites WHERE user_id=?", (user["id"],)
+                )
+            }
+            if favorite
+            else set()
+        )
         visible = []
         for row in conn.execute("SELECT * FROM documents ORDER BY updated_at DESC,id"):
+            if favorite and row["id"] not in starred:
+                continue
             # Permission and state filters precede counts, search and pagination.
-            if bool(row["deleted_at"]) != trash or not (can_manage if trash else can_read)(
-                conn, user, row, now()
+            if (
+                row["purged_at"]
+                or bool(row["deleted_at"]) != trash
+                or not (can_manage if trash else can_read)(conn, user, row, now())
             ):
                 continue
             if org_id and row["org_id"] != org_id or academic_year and row["academic_year"] != academic_year:
                 continue
             if folder_id is not None and (row["folder_id"] or "root") != folder_id:
+                continue
+            if grouped is not None and row["folder_id"] not in grouped:
                 continue
             if (
                 audience == "private"
@@ -340,6 +350,7 @@ def install_document_routes(app, db, actor, now, storage_root):
             ):
                 raise HTTPException(422, "파일 크기 또는 체크섬이 일치하지 않습니다. 다시 등록해 주세요.")
             await run_in_threadpool(validate_content, path, saved["filename"], max_unpacked=2 * MAX_FILE_SIZE)
+            await run_in_threadpool(store.publish, key, saved["expected_checksum"])
             with transaction(conn):
                 # A role/account/unit/share may have changed while bytes were in flight.
                 current_user = conn.execute(
@@ -403,7 +414,9 @@ def install_document_routes(app, db, actor, now, storage_root):
                     "UPDATE document_uploads SET state='READY',result_id=? WHERE id=?", (ident, upload_id)
                 )
                 audit(conn, user, org_id, "document.version-added", ident, {"version": number, "size": size})
-                notify_document(conn, user["id"], ident, f"version:{number}", now())
+                outbox.record(
+                    conn, DOCUMENT_EVENT, document_event(conn, user["id"], ident, f"version:{number}"), now()
+                )
             committed = True
             return {"id": ident, "version": number, "state": "READY"}
         except (Exception, asyncio.CancelledError) as exc:
@@ -419,7 +432,7 @@ def install_document_routes(app, db, actor, now, storage_root):
                 )
             raise
         finally:
-            if not committed:
+            if not committed or store.client is not None:
                 path.unlink(missing_ok=True)
 
     @app.get("/api/documents/{document_id}")
@@ -480,7 +493,8 @@ def install_document_routes(app, db, actor, now, storage_root):
                 {"before": {k: row[k] for k in audit_values}, "after": audit_values},
             )
             if row["audience"] != data.metadata.audience:
-                notify_document(conn, user["id"], document_id, f"share:{row['revision'] + 1}", now(), row)
+                event = document_event(conn, user["id"], document_id, f"share:{row['revision'] + 1}", row)
+                outbox.record(conn, DOCUMENT_EVENT, event, now())
         return {"ok": True}
 
     @app.post("/api/documents/{document_id}/move")
@@ -516,6 +530,59 @@ def install_document_routes(app, db, actor, now, storage_root):
             )
         return {"ok": True}
 
+    @app.post("/api/documents/{document_id}/move-into")
+    def move_into(document_id: str, data: MoveInto, user=Depends(actor), conn=Depends(db)):
+        """Drop a file on a year-level folder name: it goes into that folder of its own
+        organization, made there if missing. The file keeps its organization and readers."""
+        with transaction(conn):
+            row = document(conn, document_id, user, manage=True)
+            instant = now()
+            if not can_move(conn, user, row, instant):
+                raise HTTPException(403, "이 자료를 폴더로 이동할 권한이 없습니다.")
+            if row["audience"] == "private":
+                raise HTTPException(422, "개인 보관 파일은 개인 폴더에만 넣을 수 있습니다.")
+            check_revision(row, data.expected_revision)
+            folder_id = find_or_create_shared_folder(
+                conn,
+                user,
+                org_id=row["org_id"],
+                academic_year=row["academic_year"],
+                name=data.name,
+                color=data.color,
+                instant=instant,
+            )
+            if row["folder_id"] != folder_id:
+                conn.execute(
+                    "UPDATE documents SET folder_id=?,revision=revision+1,updated_at=? WHERE id=?",
+                    (folder_id, stamp(instant), document_id),
+                )
+                audit(
+                    conn,
+                    user,
+                    row["org_id"],
+                    "document.moved",
+                    document_id,
+                    {"from_folder_id": row["folder_id"], "to_folder_id": folder_id},
+                )
+        return {"folder_id": folder_id}
+
+    @app.post("/api/documents/{document_id}/favorite")
+    def favorite_document(document_id: str, data: Favorite, user=Depends(actor), conn=Depends(db)):
+        with transaction(conn):
+            # Starring needs current read access; it never widens what the person can open.
+            document(conn, document_id, user)
+            if data.favorite:
+                conn.execute(
+                    "INSERT INTO document_favorites VALUES (?,?,?) ON CONFLICT(user_id,document_id) DO NOTHING",
+                    (user["id"], document_id, stamp(now())),
+                )
+            else:
+                conn.execute(
+                    "DELETE FROM document_favorites WHERE user_id=? AND document_id=?",
+                    (user["id"], document_id),
+                )
+        return {"favorite": data.favorite}
+
     @app.post("/api/documents/{document_id}/trash")
     def trash_document(document_id: str, data: Change, user=Depends(actor), conn=Depends(db)):
         with transaction(conn):
@@ -542,13 +609,70 @@ def install_document_routes(app, db, actor, now, storage_root):
             audit(conn, user, row["org_id"], "document.restored", document_id, {})
         return {"ok": True}
 
+    def mark_purged(conn, user, row):
+        """Tombstone one trashed file and return its stored keys (removed after commit)."""
+        instant = stamp(now())
+        conn.execute(
+            "UPDATE documents SET purged_at=?,updated_at=?,revision=revision+1 WHERE id=?",
+            (instant, instant, row["id"]),
+        )
+        conn.execute("DELETE FROM document_favorites WHERE document_id=?", (row["id"],))
+        keys = [
+            r["storage_key"]
+            for r in conn.execute(
+                "SELECT DISTINCT storage_key FROM document_versions WHERE document_id=?", (row["id"],)
+            )
+        ]
+        audit(conn, user, row["org_id"], "document.purged", row["id"], {"files": len(keys)})
+        return keys
+
+    def discard_unused(conn, keys):
+        # Only after the decision is committed: a failed commit must not lose a file.
+        for key in keys:
+            if not conn.execute(
+                """SELECT 1 FROM document_versions v JOIN documents d ON d.id=v.document_id
+                   WHERE v.storage_key=? AND d.purged_at IS NULL LIMIT 1""",
+                (key,),
+            ).fetchone():
+                store.discard(key)
+
+    @app.post("/api/documents/trash/empty")
+    def empty_trash(user=Depends(actor), conn=Depends(db)):
+        """휴지통 비우기: every trashed file this person may manage is deleted for good, at once."""
+        with transaction(conn):
+            rows = [
+                dict(row)
+                for row in conn.execute(
+                    "SELECT * FROM documents WHERE deleted_at IS NOT NULL AND purged_at IS NULL"
+                )
+                if can_manage(conn, user, row, now())
+            ]
+            keys = [key for row in rows for key in mark_purged(conn, user, row)]
+        discard_unused(conn, keys)
+        return {"purged": len(rows)}
+
+    @app.post("/api/documents/{document_id}/purge")
+    def purge_document(document_id: str, data: Change, user=Depends(actor), conn=Depends(db)):
+        """Delete a trashed file for good. Its stored contents are removed; a tombstone row stays
+        so audit history, AI templates and other references keep a valid target, and it never
+        shows up again anywhere, including the trash."""
+        with transaction(conn):
+            row = document(conn, document_id, user, manage=True, include_trash=True)
+            check_revision(row, data.expected_revision)
+            if not row["deleted_at"]:
+                raise HTTPException(409, "휴지통에 있는 자료만 영구 삭제할 수 있습니다.")
+            keys = mark_purged(conn, user, row)
+        discard_unused(conn, keys)
+        return {"ok": True}
+
     @app.post("/api/documents/{document_id}/restore-version")
     def restore_version(document_id: str, data: RestoreVersion, user=Depends(actor), conn=Depends(db)):
         with transaction(conn):
             row = document(conn, document_id, user, manage=True)
             check_revision(row, data.expected_revision)
             old = version(conn, document_id, data.version)
-            store.verified(old)
+            with store.verified(old):
+                pass
             number = row["current_version"] + 1
             conn.execute(
                 "INSERT INTO document_versions VALUES (?,?,?,?,?,?,?,?,?)",
@@ -587,7 +711,8 @@ def install_document_routes(app, db, actor, now, storage_root):
     def preview(document_id: str, number: int, user=Depends(actor), conn=Depends(db)):
         check_readable_version(conn, document_id, number, user)
         saved = version(conn, document_id, number)
-        result = file_preview(store.verified(saved), saved["filename"])
+        with store.verified(saved) as path:
+            result = file_preview(path, saved["filename"])
         check_readable_version(conn, document_id, number, user)
         if not result:
             return Response(status_code=204)
@@ -598,12 +723,12 @@ def install_document_routes(app, db, actor, now, storage_root):
     def reader(document_id: str, number: int, user=Depends(actor), conn=Depends(db)):
         check_readable_version(conn, document_id, number, user)
         saved = version(conn, document_id, number)
-        path = store.verified(saved)
-        try:
-            pdf = print_preview.pdf(path, saved["filename"], saved["checksum"])
-            result = read_content(path, saved["filename"], pdf)
-        except READER_ERRORS:
-            result = {"kind": "unavailable"}
+        with store.verified(saved) as path:
+            try:
+                pdf = print_preview.pdf(path, saved["filename"], saved["checksum"])
+                result = read_content(path, saved["filename"], pdf)
+            except READER_ERRORS:
+                result = {"kind": "unavailable"}
         check_readable_version(conn, document_id, number, user)
         return result
 
@@ -611,12 +736,12 @@ def install_document_routes(app, db, actor, now, storage_root):
     def reader_page(document_id: str, number: int, page: int, user=Depends(actor), conn=Depends(db)):
         check_readable_version(conn, document_id, number, user)
         saved = version(conn, document_id, number)
-        path = store.verified(saved)
-        try:
-            pdf = print_preview.pdf(path, saved["filename"], saved["checksum"]) if page > 0 else None
-            image = read_page(path, saved["filename"], page, pdf) if page > 0 else None
-        except READER_ERRORS:
-            image = None
+        with store.verified(saved) as path:
+            try:
+                pdf = print_preview.pdf(path, saved["filename"], saved["checksum"]) if page > 0 else None
+                image = read_page(path, saved["filename"], page, pdf) if page > 0 else None
+            except READER_ERRORS:
+                image = None
         check_readable_version(conn, document_id, number, user)
         if image is None:
             raise HTTPException(404, "표시할 페이지가 없습니다.")
@@ -627,12 +752,12 @@ def install_document_routes(app, db, actor, now, storage_root):
         with transaction(conn):
             row = document(conn, document_id, user)
             saved = version(conn, document_id, number)
-            path = store.verified(saved)
+            response = store.response(
+                saved,
+                media_type="application/octet-stream",
+                filename=saved["filename"],
+                content_disposition_type="attachment",
+                headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+            )
             audit(conn, user, row["org_id"], "document.download-authorized", document_id, {"version": number})
-        return FileResponse(
-            path,
-            media_type="application/octet-stream",
-            filename=saved["filename"],
-            content_disposition_type="attachment",
-            headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
-        )
+        return response

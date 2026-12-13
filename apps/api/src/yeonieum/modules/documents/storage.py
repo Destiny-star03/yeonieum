@@ -3,9 +3,15 @@
 import hashlib
 import re
 import zipfile
+from base64 import b64encode
+from contextlib import ExitStack, closing, contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
+from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import HTTPException
+from starlette.background import BackgroundTask
+from starlette.responses import FileResponse
 
 EXTENSIONS = {".pdf", ".txt", ".csv", ".png", ".jpg", ".jpeg", ".docx", ".xlsx", ".pptx", ".hwpx", ".hwp"}
 
@@ -68,20 +74,76 @@ def validate_content(path, filename, *, max_unpacked=100 * 1024 * 1024):
 
 
 class FileStore:
-    def __init__(self, root):
+    def __init__(self, root, client=None, bucket=None, prefix=None):
         self.root = Path(root)
+        self.client, self.bucket, self.prefix = client, bucket, prefix
 
     def path(self, key):
         if not re.fullmatch(r"[a-f0-9]{32}", key):
             raise HTTPException(409, "파일 저장 정보가 올바르지 않습니다.")
         return self.root / key
 
-    def verified(self, version):
-        path = self.path(version["storage_key"])
+    def publish(self, key, digest):
+        if self.client is None:
+            return
+        try:
+            with self.path(key).open("rb") as source:
+                self.client.put_object(
+                    Bucket=self.bucket,
+                    Key=f"{self.prefix}/{key}",
+                    Body=source,
+                    ChecksumSHA256=b64encode(bytes.fromhex(digest)).decode("ascii"),
+                    IfNoneMatch="*",
+                )
+        except (BotoCoreError, ClientError) as error:
+            raise HTTPException(503, "파일 저장소에 연결하지 못했습니다. 다시 시도해 주세요.") from error
+
+    @staticmethod
+    def verify(path, version):
         if (
             not path.is_file()
             or path.stat().st_size != version["size"]
             or checksum(path) != version["checksum"]
         ):
             raise HTTPException(409, "파일이 없거나 무결성 확인에 실패했습니다. 백업을 확인해 주세요.")
-        return path
+
+    @contextmanager
+    def verified(self, version):
+        path = self.path(version["storage_key"])
+        if self.client is None:
+            self.verify(path, version)
+            yield path
+            return
+        self.root.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=self.root) as temporary:
+            download = Path(temporary) / path.name
+            try:
+                result = self.client.get_object(Bucket=self.bucket, Key=f"{self.prefix}/{path.name}")
+                with closing(result["Body"]) as body:
+                    if result["ContentLength"] != version["size"]:
+                        raise HTTPException(409, "저장된 파일 크기가 기록과 일치하지 않습니다.")
+                    with download.open("xb") as output:
+                        for chunk in body.iter_chunks(chunk_size=256 * 1024):
+                            output.write(chunk)
+            except (BotoCoreError, ClientError) as error:
+                raise HTTPException(503, "파일을 저장소에서 읽지 못했습니다. 다시 시도해 주세요.") from error
+            self.verify(download, version)
+            yield download
+
+    def discard(self, key):
+        """Remove a stored file for good (permanent deletion from the trash). Best effort:
+        a file that is already gone, or a storage hiccup, leaves the database decision intact."""
+        try:
+            self.path(key).unlink(missing_ok=True)
+        except (HTTPException, OSError):
+            pass
+        if self.client is not None:
+            try:
+                self.client.delete_object(Bucket=self.bucket, Key=f"{self.prefix}/{key}")
+            except (BotoCoreError, ClientError):
+                pass
+
+    def response(self, version, **options):
+        with ExitStack() as resources:
+            path = resources.enter_context(self.verified(version))
+            return FileResponse(path, background=BackgroundTask(resources.pop_all().close), **options)

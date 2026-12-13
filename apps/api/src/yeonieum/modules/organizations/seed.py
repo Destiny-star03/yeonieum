@@ -8,6 +8,27 @@ from yeonieum.core.database import stamp, transaction
 from yeonieum.modules.access.catalog import seed_roles
 
 DEMO_PASSWORD = "Yeonieum-demo-2026!"
+DEFAULT_ORGANIZATIONS = [
+    ("council", "학과협의회"),
+    ("student", "총학생회"),
+    ("press", "신문방송국"),
+    ("clubs", "연합동아리"),
+    ("monitoring", "모니터링단"),
+]
+
+
+def seed_sandbox_structure(conn):
+    with transaction(conn):
+        if conn.execute(
+            "SELECT 1 FROM users u LEFT JOIN sandbox_accounts s ON s.user_id=u.id WHERE s.user_id IS NULL LIMIT 1"
+        ).fetchone():
+            raise RuntimeError("A different database is required for the sandbox.")
+        for ident, name in DEFAULT_ORGANIZATIONS:
+            conn.execute(
+                "INSERT INTO units (id,org_id,parent_id,kind,name) VALUES (?,?,NULL,'organization',?) ON CONFLICT DO NOTHING",
+                (ident, ident, name),
+            )
+        seed_roles(conn)
 
 
 def seed(conn):

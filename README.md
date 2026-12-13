@@ -8,7 +8,11 @@
 
 ## 로컬 프로토타입
 
-[실행·계정·시연 가이드](docs/PROTOTYPE.md)와 [상세 설계](docs/design/PROTOTYPE_DESIGN.md)를 확인한다. 조직·권한, [일반 자료실](docs/design/DOCUMENT_LIBRARY.md), [예산·정산·인수인계](docs/design/LOCAL_FINANCE_HANDOVER.md)의 로컬 구현이다. 실제 AWS 연결·학교 인증·확정 후 정정·AI는 후속이다. 기존 DB와 파일은 보존하며 자동 커밋·푸시하지 않는다.
+[실행·계정·시연 가이드](docs/PROTOTYPE.md)와 [상세 설계](docs/design/PROTOTYPE_DESIGN.md)를 확인한다. 조직·권한, [일반 자료실](docs/design/DOCUMENT_LIBRARY.md), [예산·정산·인수인계](docs/design/LOCAL_FINANCE_HANDOVER.md)의 로컬 구현이다. 학교 인증·확정 후 정정·AI는 후속이다.
+
+## AWS Academy 샌드박스
+
+CloudFormation으로 CloudFront HTTPS, 내부 ALB, EC2 웹·API 컨테이너, RDS PostgreSQL, 비공개 S3와 DynamoDB 일정 캐시를 구성한다. ALB의 대상별 요청량에 따라 EC2를 1~2대로 운영한다. 샌드박스는 별도의 DB에서 시작하며, 최초 ADMIN을 만든 뒤 초대 코드로 가입을 받는다. [AWS Academy 배포 가이드](docs/AWS_ACADEMY_DEPLOYMENT.md) · [오토 스케일링 시연 가이드](docs/AWS_ACADEMY_SCALING_DEMO.md)
 
 ## 프로젝트 구조와 개발
 

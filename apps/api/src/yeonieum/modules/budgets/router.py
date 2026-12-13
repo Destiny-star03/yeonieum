@@ -173,9 +173,7 @@ class Settle(BaseModel):
     expected_revision: int = Field(ge=1)
 
 
-def install_budget_routes(app, db, actor, now, storage_root):
-    store = FileStore(storage_root)
-
+def install_budget_routes(app, db, actor, now, store: FileStore):
     def require(conn, user, org_id, capability=None):
         if not live_organization(conn, org_id):
             raise HTTPException(404, "운영 중인 단체가 없습니다.")
@@ -663,7 +661,7 @@ def install_budget_routes(app, db, actor, now, storage_root):
         recompute_exceptions(conn, data.org_id, data.year)
         if staged is not None:
             row = conn.execute("SELECT * FROM expenses WHERE id=?", (ident,)).fetchone()
-            receipt = receipt_storage.link_evidence(conn, user, row, staged, now())
+            receipt = receipt_storage.link_evidence(store, conn, user, row, staged, now())
             submitted["receipt_id"] = receipt["id"]
         audit(conn, user, data.org_id, "finance.expense-created", ident, submitted)
         return ident, True
@@ -714,7 +712,7 @@ def install_budget_routes(app, db, actor, now, storage_root):
         except OSError as exc:
             raise receipt_error(500, "증빙을 저장하지 못했습니다.") from exc
         finally:
-            if staged is not None and not committed:
+            if staged is not None and (not committed or store.client is not None):
                 staged.path.unlink(missing_ok=True)
 
     @app.post("/api/budgets/expenses/{ident}/correct")
@@ -887,11 +885,11 @@ def install_budget_routes(app, db, actor, now, storage_root):
                 ).fetchone()
                 if existing:
                     return dict(existing)
-                result = receipt_storage.link_evidence(conn, current_user, row, upload, now())
+                result = receipt_storage.link_evidence(store, conn, current_user, row, upload, now())
             linked = True
             return result
         finally:
-            if not linked:
+            if not linked or store.client is not None:
                 upload.path.unlink(missing_ok=True)
 
     def serve_evidence(ident, user, conn, *, inline):

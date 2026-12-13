@@ -10,14 +10,14 @@ from yeonieum.modules.documents.policy import can_read
 
 def _candidates(conn, org_ids, actor_id, *, include_staff=False):
     placeholders = ",".join("?" for _ in org_ids)
-    staff = f"""OR EXISTS (SELECT 1 FROM document_staff_scopes s JOIN units u ON u.id=s.unit_id
-                           WHERE s.user_id=p.id AND s.active=1 AND u.org_id IN ({placeholders}))"""
+    # The teacher manages every organization, so is a candidate for all of them.
+    staff = "OR p.is_admin=1"
     return conn.execute(
         f"""SELECT p.* FROM users p WHERE p.id<>? AND p.active=1 AND p.email_verified=1 AND (
              EXISTS (SELECT 1 FROM assignments a JOIN units u ON u.id=a.unit_id
                      WHERE a.user_id=p.id AND a.revoked_at IS NULL AND u.org_id IN ({placeholders}))
              {staff if include_staff else ""})""",
-        (actor_id, *org_ids, *(org_ids if include_staff else ())),
+        (actor_id, *org_ids),
     ).fetchall()
 
 
@@ -29,13 +29,50 @@ def _insert(conn, user_id, kind, target_id, source_key, created_at):
     )
 
 
-def notify_document(conn, actor_id, target_id, source_key, now, previous=None):
-    row = conn.execute("SELECT * FROM documents WHERE id=?", (target_id,)).fetchone()
-    if row["audience"] == "private":
+def notify_document(conn, actor_id, target_id, source_key, now, previous=None, row=None):
+    if row is None:
+        row = conn.execute("SELECT * FROM documents WHERE id=?", (target_id,)).fetchone()
+    if row is None or row["audience"] == "private":
         return
     for user in _candidates(conn, (row["org_id"],), actor_id, include_staff=True):
         if can_read(conn, user, row, now) and (previous is None or not can_read(conn, user, previous, now)):
             _insert(conn, user["id"], "document", target_id, source_key, now)
+
+
+DOCUMENT_EVENT = "document.notify"
+
+
+def _snapshot(row):
+    return None if row is None else {key: row[key] for key in row.keys()}
+
+
+def document_event(conn, actor_id, document_id, source_key, previous=None):
+    """Outbox payload for notify_document, written in the changing transaction.
+
+    The document is captured as it is at that moment, because a queued event may be
+    handled after later edits. The previous row lets a sharing change alert only people
+    who could not read the document before. Read-time checks still hide alerts for
+    documents that are later deleted or made private."""
+    current = conn.execute("SELECT * FROM documents WHERE id=?", (document_id,)).fetchone()
+    return {
+        "actor_id": actor_id,
+        "document_id": document_id,
+        "source_key": source_key,
+        "row": _snapshot(current),
+        "previous": _snapshot(previous),
+    }
+
+
+def handle_document_event(conn, payload, at):
+    notify_document(
+        conn,
+        payload["actor_id"],
+        payload["document_id"],
+        payload["source_key"],
+        at,
+        payload["previous"],
+        payload["row"],
+    )
 
 
 def _visible_targets(conn, row, organizations, visible):

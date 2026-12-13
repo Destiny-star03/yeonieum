@@ -8,6 +8,7 @@ import {
   type UIEvent,
 } from "react";
 import { downloadFile, type LibraryDocument, type LibraryVersion } from "./api";
+import FileTypeBadge from "./FileTypeBadge";
 import { api } from "../../shared/api";
 
 type ReaderContent =
@@ -55,12 +56,10 @@ export default function DocumentViewer({
   row,
   version,
   onClose,
-  onDetails,
 }: {
   row: LibraryDocument;
   version: LibraryVersion;
   onClose: () => void;
-  onDetails: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const reader = useRef<HTMLDivElement>(null);
@@ -82,14 +81,28 @@ export default function DocumentViewer({
   const url = `${versionUrl}/read`;
   const canPan =
     content?.kind === "pages" && (content.page_count > 1 || zoomed);
-  const showPage = useCallback((number: number) => {
+  const rail = useRef<HTMLDivElement>(null);
+  const showPage = useCallback((number: number, smooth = false) => {
     const body = reader.current;
     const target = body?.children[number - 1];
     if (body && target instanceof HTMLElement) {
-      body.scrollTop = target.offsetTop;
+      const still = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+      // A thumbnail click glides down to its page; keyboard and buttons jump.
+      body.scrollTo({
+        top: target.offsetTop - 16,
+        behavior: smooth && !still ? "smooth" : "auto",
+      });
       setPage(number);
     }
   }, []);
+  // Keep the highlighted thumbnail in view while the pages scroll.
+  useEffect(() => {
+    rail.current
+      ?.querySelector<HTMLElement>(`[data-page="${page}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [page]);
 
   useLayoutEffect(() => {
     if (zoomAnchor.current !== null) {
@@ -100,7 +113,13 @@ export default function DocumentViewer({
 
   function trackPage(event: UIEvent<HTMLDivElement>) {
     if (content?.kind !== "pages" || content.page_count <= 1) return;
-    const { children, scrollTop, clientHeight } = event.currentTarget;
+    const { children, scrollTop, clientHeight, scrollHeight } =
+      event.currentTarget;
+    // At the very bottom the last page is the one being read, even if it never reaches the top.
+    if (scrollTop + clientHeight >= scrollHeight - 2) {
+      setPage(children.length);
+      return;
+    }
     const center = scrollTop + clientHeight / 2;
     let first = 0;
     let last = children.length;
@@ -192,109 +211,150 @@ export default function DocumentViewer({
     >
       <div className="library-viewer-layout">
         <header className="library-viewer-toolbar">
-          <button
-            type="button"
-            aria-label="미리보기 닫기"
-            onClick={onClose}
-            autoFocus
-          >
-            ×
-          </button>
           <h2 id="library-viewer-title">
-            {row.title}
-            <small>미리보기 · v{version.version}</small>
+            <FileTypeBadge filename={version.filename} />
+            <span>
+              {row.title}
+              <small>
+                미리보기 · v{version.version}
+                {content?.kind === "pages" && content.page_count > 1
+                  ? ` · ${content.page_count}쪽`
+                  : ""}
+              </small>
+            </span>
           </h2>
-          <button type="button" onClick={onDetails}>
-            파일 정보
-          </button>
-          <button
-            type="button"
-            disabled={downloading}
-            onClick={() => void download()}
-          >
-            다운로드
-          </button>
+          {content?.kind === "pages" && (
+            <div className="library-viewer-pager">
+              {content.page_count > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="이전 페이지"
+                    disabled={page === 1}
+                    onClick={() => showPage(page - 1)}
+                  >
+                    ‹
+                  </button>
+                  <span aria-live="polite">
+                    {page} / {content.page_count}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="다음 페이지"
+                    disabled={page === content.page_count}
+                    onClick={() => showPage(page + 1)}
+                  >
+                    ›
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className="library-viewer-zoom"
+                aria-pressed={zoomed}
+                onClick={() => {
+                  zoomAnchor.current = page;
+                  setZoomed(!zoomed);
+                }}
+              >
+                {zoomed ? "화면 맞춤" : "확대"}
+              </button>
+            </div>
+          )}
+          <div className="library-viewer-actions">
+            <button
+              type="button"
+              className="primary"
+              disabled={downloading}
+              onClick={() => void download()}
+            >
+              다운로드
+            </button>
+            <button
+              type="button"
+              className="library-viewer-close"
+              aria-label="미리보기 닫기"
+              title="닫기 (Esc)"
+              onClick={onClose}
+              autoFocus
+            >
+              ✕
+            </button>
+          </div>
         </header>
         {error && (
           <p className="error" role="alert">
             {error}
           </p>
         )}
-        <div
-          ref={reader}
-          className={`library-reader-body${canPan ? " can-pan" : ""}${dragging ? " is-dragging" : ""}`}
-          tabIndex={0}
-          role="region"
-          aria-label="파일 내용"
-          onScroll={trackPage}
-          onPointerDown={startDrag}
-          onPointerMove={moveDrag}
-          onLostPointerCapture={finishDrag}
-        >
-          {!content && <p role="status">파일을 불러오는 중…</p>}
-          {content?.kind === "pages" &&
-            Array.from({ length: content.page_count }, (_, index) => (
-              <ReaderPage
-                key={index + 1}
-                src={`/api${url}/pages/${index + 1}`}
-                label={`${index + 1}페이지`}
-                zoomed={zoomed}
-                lazy={index > 0}
-              />
-            ))}
-          {content?.kind === "text" && (
-            <article className="library-reader-text">
-              <pre>{content.text || "표시할 텍스트가 없습니다."}</pre>
-              {content.truncated && (
-                <p>
-                  미리보기 분량을 넘는 내용은 다운로드에서 확인할 수 있습니다.
-                </p>
-              )}
-            </article>
-          )}
-          {content?.kind === "unavailable" && !error && (
-            <ReaderPage
-              src={`/api${versionUrl}/preview`}
-              label="파일 표지"
-              fallback="이 파일은 다운로드해서 열 수 있습니다."
-            />
-          )}
-        </div>
-        {content?.kind === "pages" && (
-          <footer className="library-viewer-controls">
-            {content.page_count > 1 && (
-              <>
-                <button
-                  type="button"
-                  disabled={page === 1}
-                  onClick={() => showPage(page - 1)}
-                >
-                  이전 페이지
-                </button>
-                <span aria-live="polite">
-                  {page} / {content.page_count}
-                </span>
-                <button
-                  type="button"
-                  disabled={page === content.page_count}
-                  onClick={() => showPage(page + 1)}
-                >
-                  다음 페이지
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              aria-pressed={zoomed}
-              onClick={() => {
-                zoomAnchor.current = page;
-                setZoomed(!zoomed);
-              }}
+        <div className="library-viewer-main">
+          {content?.kind === "pages" && content.page_count > 1 && (
+            <nav
+              ref={rail}
+              className="library-viewer-rail"
+              aria-label="페이지 목록"
             >
-              {zoomed ? "화면 맞춤" : "확대"}
-            </button>
-          </footer>
-        )}
+              {Array.from({ length: content.page_count }, (_, index) => (
+                <button
+                  type="button"
+                  key={index + 1}
+                  data-page={index + 1}
+                  aria-current={page === index + 1 ? "page" : undefined}
+                  aria-label={`${index + 1}페이지로 이동`}
+                  onClick={() => showPage(index + 1, true)}
+                >
+                  <img
+                    src={`/api${url}/pages/${index + 1}`}
+                    alt=""
+                    loading="lazy"
+                    draggable={false}
+                  />
+                  <span>{index + 1}</span>
+                </button>
+              ))}
+            </nav>
+          )}
+          <div
+            ref={reader}
+            className={`library-reader-body${canPan ? " can-pan" : ""}${dragging ? " is-dragging" : ""}`}
+            tabIndex={0}
+            role="region"
+            aria-label="파일 내용"
+            onScroll={trackPage}
+            onPointerDown={startDrag}
+            onPointerMove={moveDrag}
+            onLostPointerCapture={finishDrag}
+          >
+            {!content && <p role="status">파일을 불러오는 중…</p>}
+            {content?.kind === "pages" &&
+              Array.from({ length: content.page_count }, (_, index) => (
+                <ReaderPage
+                  key={index + 1}
+                  src={`/api${url}/pages/${index + 1}`}
+                  label={`${index + 1}페이지`}
+                  zoomed={zoomed}
+                  lazy={index > 0}
+                />
+              ))}
+            {content?.kind === "text" && (
+              <article className="library-reader-text">
+                <pre>{content.text || "표시할 텍스트가 없습니다."}</pre>
+                {content.truncated && (
+                  <p>
+                    미리보기 분량을 넘는 내용은 다운로드에서 확인할 수 있습니다.
+                  </p>
+                )}
+              </article>
+            )}
+            {content?.kind === "unavailable" && !error && (
+              <ReaderPage
+                src={`/api${versionUrl}/preview`}
+                label="파일 표지"
+                fallback="이 파일은 다운로드해서 열 수 있습니다."
+              />
+            )}
+          </div>
+        </div>
       </div>
     </dialog>
   );

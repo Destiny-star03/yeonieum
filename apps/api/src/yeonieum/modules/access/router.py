@@ -29,11 +29,16 @@ from yeonieum.modules.access.policy import (
     validate_role_unit,
 )
 from yeonieum.modules.access.role_routes import install_role_routes
+from yeonieum.modules.access.sandbox import AuthenticationLimits, install_sandbox_routes, sandbox_role
 from yeonieum.modules.access.schemas import Grant, Login, NewUser, RemoveUser, Revoke
 from yeonieum.modules.organizations.router import install_organization_routes
 
 
-def install_routes(app, database, now):
+def install_routes(app, database, now, *, sandbox=False):
+    password_hash = PasswordHash.recommended()
+    fallback_hash = password_hash.hash(secrets.token_urlsafe(32))
+    limits = AuthenticationLimits() if sandbox else None
+
     def db():
         conn = connect(database)
         try:
@@ -41,7 +46,7 @@ def install_routes(app, database, now):
         finally:
             conn.close()
 
-    def actor(request: Request, conn=Depends(db)):
+    def session_actor(request: Request, conn=Depends(db)):
         token = request.cookies.get("yeonieum_session", "")
         row = conn.execute(
             "SELECT u.* FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=? AND s.expires_at>? AND u.active=1 AND u.email_verified=1",
@@ -49,34 +54,60 @@ def install_routes(app, database, now):
         ).fetchone()
         if not row:
             raise HTTPException(401, "로그인이 필요합니다.")
-        return dict(row)
+        user = dict(row)
+        if sandbox:
+            user["sandbox_role"] = sandbox_role(conn, user["id"])
+            if not user["sandbox_role"]:
+                raise HTTPException(401, "로그인이 필요합니다.")
+        return user
+
+    def actor(request: Request, conn=Depends(db)):
+        user = session_actor(request, conn)
+        if sandbox and user["sandbox_role"] not in {"teacher", "member"}:
+            deny("활성 업무 권한이 필요합니다.")
+        return user
 
     def safe_user(row):
-        return {
+        user = {
             key: row[key]
             for key in ["id", "name", "email", "identifier", "phone", "is_admin", "email_verified"]
         }
+        if sandbox:
+            user.update(email="", sandbox_role=dict(row).get("sandbox_role"))
+        return user
 
     @app.get("/api/health")
     def health():
+        mode = "sandbox" if sandbox else "local-demo"
         if isinstance(database, PostgresDatabase):
             with database.connect() as conn:
                 conn.execute("SELECT 1")
-            return {"status": "ok", "mode": "local-demo", "database": "postgresql"}
-        return {"status": "ok", "mode": "local-demo"}
+            return {"status": "ok", "mode": mode, "database": "postgresql"}
+        return {"status": "ok", "mode": mode}
 
     @app.post("/api/auth/login")
     def login(data: Login, response: Response, conn=Depends(db)):
         row = conn.execute(
-            "SELECT * FROM users WHERE identifier=? AND active=1", (data.identifier,)
+            "SELECT * FROM users WHERE identifier=? AND active=1",
+            (data.identifier.strip().lower() if sandbox else data.identifier,),
         ).fetchone()
-        # Always verify a hash even for unknown identifiers.
-        fallback = conn.execute("SELECT password_hash FROM users LIMIT 1").fetchone()
-        valid = PasswordHash.recommended().verify(data.password, row["password_hash"] if row else fallback[0])
+        stored_hash = row["password_hash"] if row else fallback_hash
+        if limits:
+            limits.check_login(row["id"] if row else None)
+            with limits.password_work():
+                valid = password_hash.verify(data.password, stored_hash)
+        else:
+            valid = password_hash.verify(data.password, stored_hash)
         if not row or not valid or not row["email_verified"]:
             raise HTTPException(401, "계정 또는 비밀번호를 확인해 주세요.")
+        user = dict(row)
         token = secrets.token_urlsafe(32)
         with transaction(conn):
+            if sandbox:
+                user["sandbox_role"] = sandbox_role(conn, user["id"])
+                current = conn.execute("SELECT active FROM users WHERE id=?", (user["id"],)).fetchone()
+                if not user["sandbox_role"] or not current or not current["active"]:
+                    raise HTTPException(401, "계정 또는 비밀번호를 확인해 주세요.")
             conn.execute("DELETE FROM sessions WHERE expires_at<=?", (stamp(now()),))
             conn.execute(
                 "INSERT INTO sessions VALUES (?,?,?)",
@@ -87,11 +118,11 @@ def install_routes(app, database, now):
             token,
             httponly=True,
             samesite="strict",
-            secure=False,
+            secure=sandbox,
             path="/api",
             max_age=7200,
         )
-        return safe_user(row)
+        return safe_user(user)
 
     @app.post("/api/auth/logout")
     def logout(request: Request, response: Response, conn=Depends(db)):
@@ -100,11 +131,13 @@ def install_routes(app, database, now):
             conn.execute(
                 "DELETE FROM sessions WHERE token_hash=?", (hashlib.sha256(token.encode()).hexdigest(),)
             )
-        response.delete_cookie("yeonieum_session", path="/api")
+        response.delete_cookie(
+            "yeonieum_session", path="/api", secure=sandbox, httponly=True, samesite="strict"
+        )
         return {"ok": True}
 
     @app.get("/api/me")
-    def me(user=Depends(actor), conn=Depends(db)):
+    def me(user=Depends(session_actor), conn=Depends(db)):
         return {**safe_user(user), "assignments": active_roles(conn, user, now())}
 
     @app.get("/api/workspace")
@@ -162,7 +195,7 @@ def install_routes(app, database, now):
                 ).fetchone()
                 contacts.append(
                     {
-                        **dict(person),
+                        **({**dict(person), "email": ""} if sandbox else dict(person)),
                         "org_id": unit(conn, r["unit_id"])["org_id"],
                         "org_name": unit(conn, unit(conn, r["unit_id"])["org_id"])["name"],
                     }
@@ -216,6 +249,8 @@ def install_routes(app, database, now):
 
     @app.post("/api/users", status_code=201)
     def create_user(data: NewUser, response: Response, user=Depends(actor), conn=Depends(db)):
+        if sandbox:
+            raise HTTPException(404, "초대 코드로 가입해 주세요.")
         with transaction(conn):
             targets = [unit(conn, ident) for ident in data.unit_ids]
             if not all(can_register(conn, user, target, now()) for target in targets):
@@ -474,6 +509,9 @@ def install_routes(app, database, now):
         ][:100]
 
     install_organization_routes(app, db, actor, now)
-    install_invitation_routes(app, db, actor, now)
+    if sandbox:
+        install_sandbox_routes(app, db, session_actor, now, limits)
+    else:
+        install_invitation_routes(app, db, actor, now)
     install_role_routes(app, db, actor, now)
     return db, actor

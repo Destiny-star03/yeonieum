@@ -130,3 +130,6 @@ marimo/_static/
 marimo/_lsp/
 __marimo__/
 .streamlit/secrets.toml
+
+# TypeScript incremental build info
+*.tsbuildinfo

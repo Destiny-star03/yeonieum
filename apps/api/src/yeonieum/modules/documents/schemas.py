@@ -53,6 +53,10 @@ class Change(StrictModel):
     expected_revision: int = Field(ge=1)
 
 
+class Favorite(StrictModel):
+    favorite: bool = Field(strict=True)
+
+
 class Move(Change):
     folder_id: str | None = Field(min_length=1, max_length=100)
 
@@ -61,26 +65,50 @@ class RestoreVersion(Change):
     version: int = Field(ge=1)
 
 
-class StaffScope(StrictModel):
-    unit_id: str
-    enabled: bool = Field(strict=True)
+FOLDER_COLOR = "^(red|orange|yellow|green|blue|indigo|violet)$"
 
 
-class Folder(StrictModel):
-    org_id: str
+def clean_folder_name(value):
+    value = unicodedata.normalize("NFKC", value).strip()
+    if (
+        not value
+        or value in {".", ".."}
+        or any(unicodedata.category(c).startswith("C") or c in "/\\" for c in value)
+    ):
+        raise ValueError("폴더 이름에는 경로·제어 문자를 사용할 수 없습니다.")
+    return value
+
+
+class FolderEverywhere(StrictModel):
+    """A top-level folder made with the same name in every organization one manages."""
+
     academic_year: int = Field(ge=1900, le=2200)
-    parent_id: str | None = None
     name: str = Field(min_length=1, max_length=100)
     audience: str = Field(pattern="^(private|organization)$")
+    color: str = Field(default="blue", pattern=FOLDER_COLOR)
 
     @field_validator("name")
     @classmethod
     def folder_name(cls, value):
-        value = unicodedata.normalize("NFKC", value).strip()
-        if (
-            not value
-            or value in {".", ".."}
-            or any(unicodedata.category(c).startswith("C") or c in "/\\" for c in value)
-        ):
-            raise ValueError("폴더 이름에는 경로·제어 문자를 사용할 수 없습니다.")
-        return value
+        return clean_folder_name(value)
+
+
+class Folder(FolderEverywhere):
+    org_id: str
+    parent_id: str | None = None
+
+
+class FolderColor(StrictModel):
+    color: str = Field(pattern=FOLDER_COLOR)
+
+
+class MoveInto(Change):
+    """Put a file into the top-level shared folder of this name in its own organization."""
+
+    name: str = Field(min_length=1, max_length=100)
+    color: str = Field(default="blue", pattern=FOLDER_COLOR)
+
+    @field_validator("name")
+    @classmethod
+    def folder_name(cls, value):
+        return clean_folder_name(value)

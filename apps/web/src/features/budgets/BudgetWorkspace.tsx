@@ -8,6 +8,7 @@ import {
 import { api } from "../../shared/api";
 import "./budgets.css";
 import BudgetBalance from "./BudgetBalance";
+import MonthlySpending from "./MonthlySpending";
 import ExpenseDialog from "./ExpenseDialog";
 import {
   ExpenseHistory,
@@ -501,11 +502,14 @@ export default function BudgetWorkspace({
           </p>
         )}
         {detail?.budget && detail.totals && (
-          <BudgetBalance
-            key={`balance-${org}-${year}`}
-            totals={detail.totals}
-            expenses={detail.expenses}
-          />
+          <>
+            <BudgetBalance
+              key={`balance-${org}-${year}`}
+              totals={detail.totals}
+              expenses={detail.expenses}
+            />
+            <MonthlySpending year={year} expenses={detail.expenses} />
+          </>
         )}
         {detail && !detail.budget && (
           <p className="finance-unconfigured">

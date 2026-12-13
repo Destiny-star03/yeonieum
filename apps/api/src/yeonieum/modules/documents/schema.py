@@ -9,7 +9,8 @@ CREATE TABLE IF NOT EXISTS document_folders (
  id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES units(id),
  academic_year INTEGER NOT NULL, parent_id TEXT REFERENCES document_folders(id),
  name TEXT NOT NULL, audience TEXT NOT NULL,
- created_by TEXT NOT NULL REFERENCES users(id), created_at TEXT NOT NULL
+ created_by TEXT NOT NULL REFERENCES users(id), created_at TEXT NOT NULL,
+ color TEXT NOT NULL DEFAULT 'blue'
 );
 CREATE TABLE IF NOT EXISTS documents (
  id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES units(id),
@@ -18,7 +19,7 @@ CREATE TABLE IF NOT EXISTS documents (
  event TEXT NOT NULL, audience TEXT NOT NULL, created_by TEXT NOT NULL REFERENCES users(id),
  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT,
  current_version INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 1,
- folder_id TEXT REFERENCES document_folders(id)
+ folder_id TEXT REFERENCES document_folders(id), purged_at TEXT
 );
 CREATE TABLE IF NOT EXISTS document_versions (
  document_id TEXT NOT NULL REFERENCES documents(id), version INTEGER NOT NULL,
@@ -33,6 +34,10 @@ CREATE TABLE IF NOT EXISTS document_uploads (
  filename TEXT NOT NULL, expected_size INTEGER NOT NULL, expected_checksum TEXT NOT NULL,
  expected_revision INTEGER, state TEXT NOT NULL, created_at TEXT NOT NULL,
  expires_at TEXT NOT NULL, error TEXT NOT NULL DEFAULT '', result_id TEXT
+);
+CREATE TABLE IF NOT EXISTS document_favorites (
+ user_id TEXT NOT NULL REFERENCES users(id), document_id TEXT NOT NULL REFERENCES documents(id),
+ created_at TEXT NOT NULL, PRIMARY KEY(user_id,document_id)
 );
 CREATE INDEX IF NOT EXISTS document_classification ON documents(org_id,academic_year,deleted_at);
 """

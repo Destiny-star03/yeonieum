@@ -22,7 +22,7 @@ export default function UploadDialog({
   options: LibraryOptions;
   time: string;
   onClose: () => void;
-  onSaved: (ids: string[]) => Promise<void>;
+  onSaved: (ids: string[], audience?: string) => Promise<void>;
   defaults?: Partial<LibraryMetadata>;
   folderName?: string;
 }) {
@@ -145,7 +145,15 @@ export default function UploadDialog({
           if (!isNew) setError(message);
         }
       }
-      if (ids.length) await onSaved(ids);
+      if (ids.length)
+        await onSaved(
+          ids,
+          isNew
+            ? selected?.audiences.find(
+                (choice) => choice.key === metadata.audience,
+              )?.label
+            : undefined,
+        );
       if (!failures) onClose();
       else if (isNew)
         setError(

@@ -84,7 +84,7 @@ export default function TimeGrid({
     null,
   );
   useEffect(() => {
-    if (scroll.current) scroll.current.scrollTop = 8 * 52;
+    if (scroll.current) scroll.current.scrollTop = 8 * 52 - 14; // keep the 08:00 label whole
   }, [days[0]]);
   function finish() {
     const value = range.current;

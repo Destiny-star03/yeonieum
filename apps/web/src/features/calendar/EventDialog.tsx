@@ -464,22 +464,14 @@ export default function EventDialog({
           </h2>
           <div>
             {draft.event && (
-              <details className="cal-event-menu">
+              <details className="cal-event-menu" data-dismiss>
                 <summary aria-label="일정 더보기">···</summary>
                 <div>
                   <button type="button" onClick={() => onCopy(draft.event!)}>
                     일정 복사
                   </button>
                   {editable && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.currentTarget
-                          .closest("details")
-                          ?.removeAttribute("open");
-                        setConfirming(true);
-                      }}
-                    >
+                    <button type="button" onClick={() => setConfirming(true)}>
                       일정 삭제
                     </button>
                   )}

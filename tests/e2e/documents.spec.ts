@@ -1,4 +1,9 @@
-import { test, expect, login } from "../../apps/web/tests/browser-fixtures";
+import {
+  test,
+  expect,
+  login,
+  openLibraryYearPicker,
+} from "../../apps/web/tests/browser-fixtures";
 import { mkdir, readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
@@ -209,14 +214,6 @@ async function setupLibrary(page: import("@playwright/test").Page) {
   });
   expect(response.ok()).toBeTruthy();
   const org = await response.json();
-  expect(
-    (
-      await page.request.post("/api/documents/staff-scopes", {
-        headers: { origin: new URL(page.url()).origin },
-        data: { unit_id: org.id, enabled: true },
-      })
-    ).ok(),
-  ).toBeTruthy();
   await page.getByRole("button", { name: "자료실", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "＋ 자료 등록" }),
@@ -224,26 +221,70 @@ async function setupLibrary(page: import("@playwright/test").Page) {
   return org;
 }
 
-test("연도·단체 카드에서 폴더를 만들고 파일 목록·상세·형식 필터를 사용한다", async ({
+test("왼쪽에서 연도를 고르고 본문에서 단체를 골라 폴더와 파일을 관리한다", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1800, height: 1100 });
   const org = await setupLibrary(page);
-  const home = page.getByRole("region", { name: "연도별 자료실" });
+  const navigation = page.getByRole("navigation", { name: "주 메뉴" });
+  const libraryNavigation = navigation.getByRole("group", {
+    name: "자료 보관함",
+  });
+  const home = libraryNavigation.getByRole("region", { name: "연도별 자료실" });
   await expect(home).toBeVisible();
+  await expect(
+    page.getByRole("main").getByRole("group", { name: "자료 보관함" }),
+  ).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("main")
+      .getByRole("heading", { name: "자료실", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "메뉴 접기", exact: true }).click();
+  await expect(libraryNavigation).toBeHidden();
+  await page.getByRole("button", { name: "메뉴 펼치기", exact: true }).click();
+  await expect(home).toBeVisible();
+  await expect(
+    libraryNavigation.getByRole("button", { name: "최근 자료", exact: true }),
+  ).toHaveCount(0);
+  const yearsToggle = home.getByRole("button", { name: "연도별 자료" });
+  await expect(yearsToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(home.getByLabel("열어볼 연도")).toBeHidden();
+  await openLibraryYearPicker(page);
+  await expect(yearsToggle).toHaveAttribute("aria-expanded", "true");
   await home.getByLabel("열어볼 연도").fill("2025");
   await home.getByRole("button", { name: "열기", exact: true }).click();
-  await page
-    .getByRole("region", { name: "단체별 자료실" })
-    .getByRole("button", { name: new RegExp(org.name) })
-    .click();
+  const organizationPicker = page
+    .getByRole("main")
+    .getByRole("region", { name: "단체별 자료실" });
+  const organization = organizationPicker.getByRole("button", {
+    name: org.name,
+    exact: true,
+  });
   await expect(
-    page.getByRole("navigation", { name: "자료실 경로" }),
-  ).toContainText("2025년");
+    libraryNavigation.getByRole("button", { name: org.name }),
+  ).toHaveCount(0);
+  await expect(organization).toBeVisible();
+  await organization.click();
+  await expect(organizationPicker).toHaveCount(0);
+  await expect(
+    libraryNavigation.getByRole("region", { name: "현재 단체" }),
+  ).toContainText(org.name);
+  const breadcrumbs = page.getByRole("navigation", { name: "자료실 경로" });
+  await expect(breadcrumbs).toContainText("2025년");
+  await breadcrumbs
+    .getByRole("button", { name: "2025년", exact: true })
+    .click();
+  await expect(organization).toBeVisible();
+  await organization.click();
   await page.getByRole("button", { name: "＋ 새 폴더", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("폴더 이름").fill("행사 기록");
-  await expect(dialog.getByLabel("보관 연도")).toHaveValue("2025");
+  // Made where you are: no year, organization or sharing to pick.
+  await expect(dialog.getByLabel("보관 연도")).toHaveCount(0);
+  await expect(dialog.locator(".form-note")).toContainText(
+    `2025년 ${org.name} · 단체 공유`,
+  );
   await dialog
     .getByRole("button", { name: "폴더 만들기", exact: true })
     .click();
@@ -253,7 +294,7 @@ test("연도·단체 카드에서 폴더를 만들고 파일 목록·상세·형
   ).toContainText("행사 기록");
   await page.getByRole("button", { name: "＋ 새 폴더", exact: true }).click();
   await dialog.getByLabel("폴더 이름").fill("준비 자료");
-  await expect(dialog.getByLabel("폴더 공개 범위")).toBeDisabled();
+  await expect(dialog.locator(".form-note")).toContainText("‘행사 기록’ 안에");
   await dialog
     .getByRole("button", { name: "폴더 만들기", exact: true })
     .click();
@@ -274,16 +315,16 @@ test("연도·단체 카드에서 폴더를 만들고 파일 목록·상세·형
   await dialog.getByRole("button", { name: "파일 등록", exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(
-    page.getByRole("region", { name: "행사 안내문", exact: true }),
+    page.locator(".library-document").filter({ hasText: "행사 안내문" }),
   ).toBeVisible();
-  await expect(
-    page.locator(".library-file-rows .library-document"),
-  ).toHaveCount(1);
-  await page.getByRole("button", { name: "카드 보기", exact: true }).click();
+  // Every place in the library opens in the same card view; the list view is one click away.
   await expect(
     page.locator(".library-card-grid .library-document"),
   ).toHaveCount(1);
   await page.getByRole("button", { name: "목록 보기", exact: true }).click();
+  await expect(
+    page.locator(".library-file-rows .library-document"),
+  ).toHaveCount(1);
   await page
     .getByLabel("파일 형식 필터")
     .getByRole("button", { name: "PDF", exact: true })
@@ -307,6 +348,7 @@ test("연도·단체 카드에서 폴더를 만들고 파일 목록·상세·형
   });
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
+    await expect(libraryNavigation).toBeVisible();
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -332,14 +374,19 @@ test("연도·단체 카드에서 폴더를 만들고 파일 목록·상세·형
   ).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: "자료실", exact: true }).click();
-  await page
-    .getByRole("region", { name: "연도별 자료실" })
+  await (
+    await openLibraryYearPicker(page)
+  )
     .getByRole("button", { name: /2025년/ })
     .click();
-  await page
-    .getByRole("region", { name: "단체별 자료실" })
-    .getByRole("button", { name: new RegExp(org.name) })
-    .click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(organization).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await organization.click();
   await page.getByRole("button", { name: "행사 기록 폴더 열기" }).click();
   await page.getByRole("button", { name: "준비 자료 폴더 열기" }).click();
   await expect(page.locator(".library-document")).toContainText("행사 안내문");
@@ -359,7 +406,7 @@ test("연도·단체 카드에서 폴더를 만들고 파일 목록·상세·형
   await expect(page.getByRole("dialog")).toContainText("가상 행사 안내");
 });
 
-test("최근 자료 카드에 업로드한 이미지 원본 비율의 표지가 표시된다", async ({
+test("올해 자료 카드에 업로드한 이미지 원본 비율의 표지가 표시된다", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1450, height: 950 });
@@ -393,10 +440,9 @@ test("최근 자료 카드에 업로드한 이미지 원본 비율의 표지가 
   await expect(
     page.getByRole("dialog").getByRole("img", { name: "1페이지" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "파일 정보", exact: true }).click();
   await expect(
-    page.getByRole("region", { name: "가상 포스터", exact: true }),
-  ).toBeVisible();
+    page.getByRole("button", { name: "파일 정보", exact: true }),
+  ).toHaveCount(0);
 });
 
 test("역할 없는 사용자가 개인 폴더에 등록하고 모바일에서 PDF 페이지를 넘긴다", async ({
@@ -442,10 +488,15 @@ test("역할 없는 사용자가 개인 폴더에 등록하고 모바일에서 P
   ).toBeTruthy();
   await page.reload();
   await page.getByRole("button", { name: "자료실", exact: true }).click();
+  const council = page
+    .getByRole("region", { name: "단체별 자료실" })
+    .getByRole("button", { name: "학과협의회", exact: true });
+  await expect(council).toContainText("개인 보관");
+  await council.click();
   await page.getByRole("button", { name: "＋ 새 폴더", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("폴더 이름").fill("개인 PDF");
-  await expect(dialog.getByLabel("폴더 공개 범위")).toHaveValue("private");
+  await expect(dialog.locator(".form-note")).toContainText("개인 보관");
   await dialog.getByRole("button", { name: "폴더 만들기" }).click();
   await expect(dialog).not.toBeVisible();
 
@@ -489,7 +540,7 @@ test("역할 없는 사용자가 개인 폴더에 등록하고 모바일에서 P
   await page.mouse.up();
   await expect(dialog.getByRole("img", { name: "2페이지" })).toBeInViewport();
   await expect(dialog.getByRole("img", { name: "1페이지" })).toBeInViewport();
-  await expect(dialog.getByText("2 / 2", { exact: true })).toBeVisible();
+  // Both short test pages fit the width-fitted view at once; the drag must not break that.
   await page.mouse.wheel(0, -view!.height * 2);
   await expect(dialog.getByText("1 / 2", { exact: true })).toBeVisible();
 
@@ -529,6 +580,26 @@ test("역할 없는 사용자가 개인 폴더에 등록하고 모바일에서 P
     await touch.send("Emulation.setTouchEmulationEnabled", { enabled: false });
     await touch.detach();
   }
+
+  // On a wide screen the page rail appears; a thumbnail jumps to its page.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const rail = dialog.getByRole("navigation", { name: "페이지 목록" });
+  await expect(rail.getByRole("button")).toHaveCount(2);
+  await rail.getByRole("button", { name: "1페이지로 이동" }).click();
+  await expect(dialog.getByText("1 / 2", { exact: true })).toBeVisible();
+  await rail.getByRole("button", { name: "2페이지로 이동" }).click();
+  await expect(dialog.getByText("2 / 2", { exact: true })).toBeVisible();
+  await expect(
+    rail.getByRole("button", { name: "2페이지로 이동" }),
+  ).toHaveAttribute("aria-current", "page");
+  // Download and close sit together at the top right, close last.
+  const download = await dialog
+    .getByRole("button", { name: "다운로드", exact: true })
+    .boundingBox();
+  const close = await dialog
+    .getByRole("button", { name: "미리보기 닫기" })
+    .boundingBox();
+  expect(close!.x).toBeGreaterThan(download!.x);
   await page.keyboard.press("Escape");
   await expect(dialog).not.toBeVisible();
 });
@@ -557,7 +628,7 @@ test("관리자가 파일을 폴더에 놓고 상위 폴더나 최상위로 다�
   });
   expect(childResponse.ok()).toBeTruthy();
   const child = await childResponse.json();
-  const home = page.getByRole("region", { name: "연도별 자료실" });
+  const home = await openLibraryYearPicker(page);
   await home.getByLabel("열어볼 연도").fill("2025");
   await home.getByRole("button", { name: "열기", exact: true }).click();
   await page.getByRole("button", { name: new RegExp(org.name) }).click();
@@ -597,15 +668,48 @@ test("관리자가 파일을 폴더에 놓고 상위 폴더나 최상위로 다�
   await file.dragTo(root);
   await expect(file).toHaveCount(0);
   await root.click();
-  await file.click();
-  await page.getByRole("button", { name: "파일 정보", exact: true }).click();
 
+  // A narrower share ("해당 담당 범위", like a council-officer share) also goes into a shared
+  // folder, here dropped on the sidebar folder tree, and keeps its own readers.
+  await page.getByRole("button", { name: "＋ 자료 등록", exact: true }).click();
+  await dialog.getByLabel("열람 대상").selectOption("unit");
+  await dialog.getByLabel("업로드 파일").setInputFiles({
+    name: "가상 범위 자료.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("synthetic narrow share"),
+  });
+  await dialog.getByRole("button", { name: "파일 등록", exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  const narrow = page.getByRole("button", { name: "가상 범위 자료 자료 열기" });
+  const treeParent = page
+    .getByRole("navigation", { name: "폴더 트리" })
+    .getByRole("button", { name: "행사 자료", exact: true });
+  await expect(narrow).toHaveAttribute("draggable", "true");
+  await narrow.dragTo(treeParent);
+  await expect(narrow).toHaveCount(0);
+  await parentCard.click();
+  await expect(narrow).toBeVisible();
+  const moved = (
+    await (
+      await page.request.get(
+        `/api/documents?academic_year=2025&org_id=${org.id}&folder_id=${parent.id}`,
+      )
+    ).json()
+  ).items.find((row: { title: string }) => row.title === "가상 범위 자료");
+  expect(moved.audience).toBe("unit");
+  await root.click();
+
+  // Move with the selection bar's folder picker (the side panel is gone).
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "폴더로 이동", exact: true }).click();
+  await page.getByLabel("가상 회의록 선택").check();
   await page
-    .getByLabel("이동할 위치")
-    .selectOption({ label: "행사 자료 / 회의 기록" });
-  await page.getByRole("button", { name: "이동", exact: true }).click();
+    .getByRole("toolbar", { name: "선택한 자료" })
+    .getByRole("button", { name: "폴더로 옮기기", exact: true })
+    .click();
+  await page
+    .getByRole("dialog", { name: "옮길 폴더 고르기" })
+    .getByRole("button", { name: "행사 자료 / 회의 기록", exact: true })
+    .click();
   await expect(file).toHaveCount(0);
   const saved = await page.request.get(`/api/documents?folder_id=${child.id}`);
   expect((await saved.json()).items).toMatchObject([
@@ -623,10 +727,19 @@ test("개인 보관 파일·폴더는 다른 담당자에게 숨기고 명시적
 }) => {
   await login(page, "student-vice");
   await page.getByRole("button", { name: "자료실", exact: true }).click();
+  // A personal folder is made inside the organization's personal storage.
+  await page
+    .getByRole("region", { name: "단체별 자료실" })
+    .getByRole("button", { name: "학과협의회", exact: true })
+    .click();
+  await page
+    .getByRole("group", { name: "자료 보관함" })
+    .getByRole("button", { name: "개인 보관", exact: true })
+    .click();
   await page.getByRole("button", { name: "＋ 새 폴더", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("폴더 이름").fill("나의 가상 준비 폴더");
-  await dialog.getByLabel("폴더 공개 범위").selectOption("private");
+  await expect(dialog.locator(".form-note")).toContainText("개인 보관");
   await dialog
     .getByRole("button", { name: "폴더 만들기", exact: true })
     .click();
@@ -692,7 +805,127 @@ test("개인 보관 파일·폴더는 다른 담당자에게 숨기고 명시적
   ).toHaveCount(0);
 });
 
-test("자료 등록·다운로드·새 버전·과거 파일 복원·휴지통과 분류 검색", async ({
+test("선생님의 학과협의회 공유 폴더를 의장·학회장이 보고, 우클릭 삭제해도 파일은 남는다", async ({
+  page,
+}) => {
+  await login(page, "staff-demo");
+  const year = new Intl.DateTimeFormat("en", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+  }).format(new Date());
+  const folder = "가상 공유 검증 폴더";
+  const title = "선생님의 가상 학과협의회 공유 파일";
+  const library = page.getByRole("button", { name: "자료실", exact: true });
+  const openCouncil = async () => {
+    await library.click();
+    await (
+      await openLibraryYearPicker(page)
+    )
+      .getByRole("button", { name: `${year}년`, exact: true })
+      .click();
+    await page
+      .getByRole("region", { name: "단체별 자료실" })
+      .getByRole("button", { name: "학과협의회", exact: true })
+      .click();
+  };
+  await openCouncil();
+  await page.getByRole("button", { name: "＋ 새 폴더", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("폴더 이름").fill(folder);
+  await dialog.getByRole("radio", { name: "보라" }).check();
+  await expect(dialog.locator(".form-note")).toContainText(
+    "학과협의회 · 단체 공유",
+  );
+  await dialog.getByRole("button", { name: "폴더 만들기" }).click();
+  await expect(
+    page.getByRole("heading", { name: new RegExp(folder) }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "＋ 자료 등록", exact: true }).click();
+  await expect(dialog.getByLabel("열람 대상")).toHaveValue("organization");
+  await dialog.getByLabel("업로드 파일").setInputFiles({
+    name: "teacher-shared.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("synthetic council note"),
+  });
+  await dialog.getByLabel("자료 제목").fill(title);
+  await dialog.getByRole("button", { name: "파일 등록", exact: true }).click();
+  await expect(page.getByText(/파일을 등록했습니다.*단체 공유/)).toBeVisible();
+
+  const logout = page.getByRole("button", { name: "로그아웃", exact: true });
+  const card = page.getByRole("button", { name: `${folder} 폴더 열기` });
+  const file = page.getByRole("button", { name: `${title} 자료 열기` });
+  await logout.click();
+  await login(page, "student-head");
+  await openCouncil();
+  await expect(card.locator("svg")).toHaveAttribute(
+    "data-folder-color",
+    "violet",
+  );
+  await expect(
+    page.getByRole("button", { name: `${folder} 폴더 더보기` }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("checkbox", { name: "하위 폴더의 파일도 보기" }),
+  ).toHaveCount(0);
+  await card.click();
+  await expect(file).toBeVisible();
+
+  await logout.click();
+  await login(page, "student-chair");
+  await openCouncil();
+  await card.click();
+  await expect(file).toBeVisible();
+  const treeFolder = page
+    .getByRole("navigation", { name: "폴더 트리" })
+    .getByRole("button", { name: folder, exact: true });
+  await treeFolder.click({ button: "right" });
+  const remove = page.getByRole("menuitem", { name: "폴더 삭제" });
+  // The menu opens on the folder's current color, and a swatch repaints it in place.
+  const violet = page.getByRole("menuitemradio", { name: "보라" });
+  await expect(violet).toBeFocused();
+  await expect(violet).toHaveAttribute("aria-checked", "true");
+  await violet.press("Escape");
+  await expect(treeFolder).toBeFocused();
+  await treeFolder.click({ button: "right" });
+  await page.getByRole("menuitemradio", { name: "초록" }).click();
+  await expect(page.getByText("폴더 색을 바꿨습니다.")).toBeVisible();
+  await expect(treeFolder.locator("svg")).toHaveAttribute(
+    "data-folder-color",
+    "green",
+  );
+  await treeFolder.click({ button: "right" });
+  await expect(
+    page.getByRole("menuitemradio", { name: "초록" }),
+  ).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
+  const path = page.getByRole("navigation", { name: "자료실 경로" });
+  await path.getByRole("button", { name: "단체 공유", exact: true }).click();
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 1000);
+  await card.click({ button: "right" });
+  page.once("dialog", (confirm) => confirm.accept());
+  await remove.click();
+  await expect(card).toHaveCount(0);
+  await expect(file).toBeVisible();
+  const notice = page.locator(".library-notice");
+  await expect(notice.getByRole("status")).toHaveText("폴더를 삭제했습니다.");
+  await expect(notice.getByRole("button", { name: "알림 닫기" })).toBeVisible();
+  const bounds = (await notice.boundingBox())!;
+  const list = (await page.locator(".library-main").boundingBox())!;
+  expect(bounds.x + bounds.width / 2).toBeCloseTo(list.x + list.width / 2, 0);
+  expect(bounds.width).toBeGreaterThan(300);
+  // It floats at the bottom of the screen, not above the files.
+  const screen = page.viewportSize()!;
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(screen.height - 12);
+  expect(bounds.y + bounds.height).toBeGreaterThan(screen.height - 60);
+  await page.clock.runFor(2999);
+  await expect(notice).toBeVisible();
+  await page.clock.runFor(1);
+  await expect(notice).toHaveCount(0);
+});
+
+test("자료 등록·다운로드·휴지통 이동과 복원·검색을 카드 메뉴로 처리한다", async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -715,53 +948,47 @@ test("자료 등록·다운로드·새 버전·과거 파일 복원·휴지통�
   });
   await dialog.getByRole("button", { name: "파일 등록", exact: true }).click();
   await expect(dialog).not.toBeVisible();
-  const detail = page.getByRole("region", { name: "자료실 시연 회의록" });
-  await expect(detail).toContainText("v1 · 현재");
+  // The side detail panel was removed (2026-12-12); the card ⋮ menu covers download, trash and restore.
+  // New versions and version restore stay covered by the API tests.
+  const title = "자료실 시연 회의록";
+  const card = page.locator(".library-document").filter({ hasText: title });
+  await expect(card).toBeVisible();
+  const more = page.getByRole("button", {
+    name: `${title} 더보기`,
+    exact: true,
+  });
+  const menu = page.getByRole("menu", { name: `${title} 메뉴` });
   const downloadPromise = page.waitForEvent("download");
-  await detail.getByRole("button", { name: "v1 다운로드" }).click();
+  await more.click();
+  await menu.getByRole("menuitem", { name: "내려받기", exact: true }).click();
   const downloaded = await downloadPromise;
   expect(downloaded.suggestedFilename()).toBe("회의록.txt");
   expect(await readFile((await downloaded.path())!, "utf8")).toBe(
     "가상 회의록 v1",
   );
-  await detail.getByRole("button", { name: "새 버전 등록" }).click();
-  await dialog.getByLabel("업로드 파일").setInputFiles({
-    name: "회의록-보완.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from("가상 회의록 v2"),
-  });
-  await dialog.getByLabel("버전 설명").fill("회의 내용 보완");
-  await dialog.getByRole("button", { name: "파일 등록", exact: true }).click();
-  await expect(dialog).not.toBeVisible();
-  await expect(detail).toContainText("v2 · 현재");
-  await detail.getByRole("button", { name: "이 버전 복원" }).click();
-  await detail.getByRole("button", { name: "확인하고 실행" }).click();
-  await expect(detail).toContainText("v3 · 현재");
-  await detail.getByRole("button", { name: "분류·공유 수정" }).click();
-  await detail
-    .getByLabel("설명", { exact: true })
-    .fill("다음 담당자에게 전달할 회의록");
-  await detail.getByRole("button", { name: "분류·공유 저장" }).click();
-  await expect(detail).toContainText("다음 담당자에게 전달할 회의록");
   await mkdir("../../local-data/preview", { recursive: true });
   await page.screenshot({
     path: "../../local-data/preview/library-desktop.png",
     fullPage: true,
   });
-  await detail.getByRole("button", { name: "휴지통으로 이동" }).click();
-  await detail.getByRole("button", { name: "확인하고 실행" }).click();
-  await expect(
-    page.locator(".library-document").filter({ hasText: "자료실 시연 회의록" }),
-  ).toHaveCount(0);
-  await detail.getByRole("button", { name: "자료 복원", exact: true }).click();
-  await detail.getByRole("button", { name: "확인하고 실행" }).click();
-  await expect(
-    page.locator(".library-document").filter({ hasText: "자료실 시연 회의록" }),
-  ).toBeVisible();
-  await page.getByLabel("자료 검색", { exact: true }).fill("다음 담당자");
-  await page.getByText("상세 검색", { exact: true }).click();
-  await page.getByLabel("학년도 필터").fill("2026");
-  await page.getByLabel("행사 필터").fill("가상 행사");
+  page.once("dialog", (confirm) => void confirm.accept());
+  await more.click();
+  await menu.getByRole("menuitem", { name: "휴지통으로", exact: true }).click();
+  await expect(card).toHaveCount(0);
+  await page.getByRole("button", { name: "휴지통", exact: true }).click();
+  await more.click();
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "복원",
+    "선택",
+    "영구 삭제",
+  ]);
+  await menu.getByRole("menuitem", { name: "복원", exact: true }).click();
+  await expect(page.getByText(`‘${title}’ 자료를 복원했습니다.`)).toBeVisible();
+  await page
+    .getByRole("button", { name: "자료실 처음으로", exact: true })
+    .click();
+  await expect(card).toBeVisible();
+  await page.getByLabel("자료 검색", { exact: true }).fill("시연 회의록");
   await page.getByRole("button", { name: "검색 적용" }).click();
   await expect(page.locator(".library-document")).toHaveCount(1);
   await page.reload();
@@ -840,27 +1067,48 @@ test("마지막 페이지의 자료를 휴지통으로 옮기면 유효한 페�
       ).ok(),
     ).toBeTruthy();
   }
-  await page.getByText("상세 검색", { exact: true }).click();
-  await page.getByLabel("단체 필터").selectOption(org.id);
-  await page.getByRole("button", { name: "검색 적용" }).click();
+  // Select the year in the left menu and the organization in the main view.
+  await (
+    await openLibraryYearPicker(page)
+  )
+    .getByRole("button", { name: "2026년", exact: true })
+    .click();
+  await page
+    .getByRole("region", { name: "단체별 자료실" })
+    .getByRole("button", { name: org.name, exact: true })
+    .click();
   await page.getByRole("button", { name: "다음", exact: true }).click();
   await expect(page.locator(".library-document")).toHaveCount(1);
-  await page.locator(".library-document").click();
-  await page.getByRole("button", { name: "파일 정보", exact: true }).click();
-  await page.getByRole("button", { name: "휴지통으로 이동" }).click();
-  await page.getByRole("button", { name: "확인하고 실행" }).click();
+  await page.locator(".library-card-grid li").first().hover();
+  await page
+    .getByRole("button", { name: /더보기$/ })
+    .first()
+    .click();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("menuitem", { name: "휴지통으로", exact: true }).click();
   await expect(page.locator(".library-pagination")).toContainText("1 / 1");
   await expect(page.locator(".library-document")).toHaveCount(20);
 });
 
-test("모바일 자료실과 명시적 선생님 자료 권한 해제", async ({ page }) => {
+test("모바일에서 선생님은 새 단체 자료실을 바로 쓰고 ‘전체’로 단체마다 폴더를 만든다", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  // The teacher manages every organization: a new one works at once, with no scope step.
   const org = await setupLibrary(page);
+  const nav = page.getByRole("navigation", { name: "주 메뉴" });
+  await expect(
+    nav.getByRole("button", { name: "관리자 설정", exact: true }),
+  ).toHaveCount(0);
+  const fileCard = page
+    .locator(".library-document")
+    .filter({ hasText: "모바일 가상 자료" });
   await page.getByRole("button", { name: "＋ 자료 등록" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "위치 변경", exact: true }).click();
   await dialog.getByLabel("보관할 담당 범위").selectOption(org.id);
   await dialog.getByLabel("자료 제목").fill("모바일 가상 자료");
+  await dialog.getByLabel("열람 대상").selectOption("organization");
   await dialog.getByLabel("업로드 파일").setInputFiles({
     name: "mobile.txt",
     mimeType: "text/plain",
@@ -868,9 +1116,7 @@ test("모바일 자료실과 명시적 선생님 자료 권한 해제", async ({
   });
   await dialog.getByRole("button", { name: "파일 등록", exact: true }).click();
   await expect(dialog).not.toBeVisible();
-  await expect(
-    page.locator(".library-document").filter({ hasText: "모바일 가상 자료" }),
-  ).toBeVisible();
+  await expect(fileCard).toBeVisible();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -880,16 +1126,55 @@ test("모바일 자료실과 명시적 선생님 자료 권한 해제", async ({
     path: "../../local-data/preview/library-mobile.png",
     fullPage: true,
   });
+
+  // On the year page a new folder goes to every organization and shows as one folder.
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const year = new Intl.DateTimeFormat("en", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+  }).format(new Date());
   await page
-    .getByText("선생님의 일반 자료 관리 범위 설정", { exact: true })
+    .getByRole("navigation", { name: "자료실 경로" })
+    .getByRole("button", { name: `${year}년`, exact: true })
     .click();
-  await page
-    .getByRole("button", { name: `${org.name} · 권한 해제`, exact: true })
-    .click();
+  await page.getByRole("button", { name: "＋ 새 폴더", exact: true }).click();
+  await expect(dialog.getByLabel("보관 단체")).toHaveCount(0);
+  await expect(dialog.locator(".form-note")).toContainText("모든 단체(");
+  const name = `가상 전체 폴더 ${Date.now()}`;
+  await dialog.getByLabel("폴더 이름").fill(name);
+  await dialog.getByRole("button", { name: "폴더 만들기" }).click();
+  await expect(dialog).not.toBeVisible();
+  const folders: { name: string; org_id: string }[] = await (
+    await page.request.get(`/api/documents/folders?academic_year=${year}`)
+  ).json();
+  const copies = new Set(
+    folders.filter((f) => f.name === name).map((f) => f.org_id),
+  ).size;
+  expect(copies).toBeGreaterThan(4);
+  const group = page.getByRole("button", {
+    name: `${name} 폴더 열기`,
+    exact: true,
+  });
+  await expect(group).toHaveCount(1);
+  await expect(group).toContainText(`${copies}개 단체`);
+
+  // Any shared file dragged onto it goes into its own organization's folder of that name.
+  await expect(fileCard).toBeVisible();
+  await fileCard.dragTo(group);
+  await expect(fileCard).toHaveCount(0);
+  await group.click();
   await expect(
-    page.locator(".library-document").filter({ hasText: "모바일 가상 자료" }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("heading", { name: "모바일 가상 자료", exact: true }),
-  ).toHaveCount(0);
+    page.getByRole("navigation", { name: "자료실 경로" }),
+  ).toContainText(name);
+  await expect(fileCard).toBeVisible();
+  const filed = (
+    await (
+      await page.request.get(
+        `/api/documents?academic_year=${year}&org_id=${org.id}`,
+      )
+    ).json()
+  ).items.find((row: { title: string }) => row.title === "모바일 가상 자료");
+  const home = folders.find((f) => f.name === name && f.org_id === org.id) as
+    { id: string } | undefined;
+  expect(filed.folder_id).toBe(home?.id);
 });

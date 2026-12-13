@@ -1,24 +1,23 @@
 import WorkspaceShell from "../workspace/WorkspaceShell";
 import type { NotificationTarget } from "../notifications/NotificationBell";
-import AcademicGroups from "./AcademicGroups";
 import DocumentLibrary from "../documents/DocumentLibrary";
 import BudgetWorkspace from "../budgets/BudgetWorkspace";
 import HandoverWorkspace from "../handovers/HandoverWorkspace";
-import AcademicChairControls from "./AcademicChairControls";
-import ChairDesignationDialog from "./ChairDesignationDialog";
+import AiDraftWorkspace from "../ai-drafts/AiDraftWorkspace";
+import KnowledgeWorkspace from "../knowledge/KnowledgeWorkspace";
 import {
   formatDate as date,
   seoulYear,
   inclusiveEndInstant,
   lastIncludedInstant,
 } from "../../shared/tenure";
-import StructureManagement from "./StructureManagement";
-import InvitationOutbox from "./InvitationOutbox";
+import { SandboxAccess, SignupManagement } from "./SandboxAccess";
 import OrganizationManagement from "../organizations/OrganizationManagement";
 import RemovePersonDialog from "./RemovePersonDialog";
 import { formatPhone } from "./phone";
 import Dashboard from "../dashboard/Dashboard";
 import Brand from "../../shared/Brand";
+import LoginBackdrop from "./LoginBackdrop";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   api,
@@ -83,6 +82,8 @@ const labels: Record<string, string> = {
 };
 export default function Portal() {
   const [direct, setDirect] = useState(false);
+  const [sandbox, setSandbox] = useState<boolean | null>(null);
+  const [showKnowledge, setShowKnowledge] = useState(false);
   const [user, setUser] = useState<Person | null>(null),
     [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [loading, setLoading] = useState(true),
@@ -96,17 +97,18 @@ export default function Portal() {
     [search, setSearch] = useState(""),
     [role, setRole] = useState("");
   const [showAllPeople, setShowAllPeople] = useState(false);
+  const [sectionNavigation, setSectionNavigation] =
+    useState<HTMLDivElement | null>(null);
   const [notification, setNotification] = useState<NotificationTarget | null>(
     null,
   );
-  const [assignmentOrgId, setAssignmentOrgId] = useState("");
   const [scopeId, setScopeId] = useState("");
-  const [grantOrgId, setGrantOrgId] = useState("");
+  // Local invitation links of accounts still waiting to confirm, by user id.
+  const [invites, setInvites] = useState<Map<string, string>>(() => new Map());
   const [history, setHistory] = useState<Audit[]>([]),
     [busy, setBusy] = useState(false),
     [revokeRow, setRevokeRow] = useState<Assignment | null>(null);
   const [removePerson, setRemovePerson] = useState<Person | null>(null);
-  const [chairCandidate, setChairCandidate] = useState<Assignment | null>(null);
   const [recipientId, setRecipientId] = useState("");
   const [grantFeedback, setGrantFeedback] = useState<{
     message: string;
@@ -144,32 +146,54 @@ export default function Portal() {
       setRole("");
       setRecipientId("");
     }
-    if (
-      grantOrgId &&
-      !workspace.units.some((u) => u.id === grantOrgId && u.active)
-    ) {
-      setGrantOrgId("");
-      setScopeId("");
-      setRole("");
-    }
-  }, [workspace, scopeId, role, grantOrgId]);
+  }, [workspace, scopeId, role]);
+  useEffect(() => {
+    if (!workspace || sandbox) return;
+    let live = true;
+    api<{ messages: { user_id: string; link: string }[] }>(
+      "/invitations/outbox",
+    )
+      .then((data) => {
+        if (live)
+          setInvites(new Map(data.messages.map((m) => [m.user_id, m.link])));
+      })
+      .catch(() => {
+        if (live) setInvites(new Map());
+      });
+    return () => {
+      live = false;
+    };
+  }, [workspace, sandbox]);
   async function refresh() {
     setWorkspace(await api<Workspace>("/workspace"));
   }
   useEffect(() => {
     let alive = true;
-    api<Person>("/me")
-      .then(async (value) => {
-        const data = await api<Workspace>("/workspace");
+    async function restoreSession() {
+      try {
+        const config = await api<{ mode: string; database?: string }>(
+          "/health",
+        );
+        if (alive) {
+          setSandbox(config.mode === "sandbox");
+          setShowKnowledge(config.mode === "local-demo" && !config.database);
+        }
+        const value = await api<Person>("/me");
+        const work =
+          value.sandbox_role === "root" || value.sandbox_role === "pending"
+            ? null
+            : await api<Workspace>("/workspace");
         if (alive) {
           setUser(value);
-          setWorkspace(data);
+          setWorkspace(work);
         }
-      })
-      .catch(() => {})
-      .finally(() => {
+      } catch {
+        // An unauthenticated visitor starts at the login screen.
+      } finally {
         if (alive) setLoading(false);
-      });
+      }
+    }
+    void restoreSession();
     return () => {
       alive = false;
     };
@@ -208,7 +232,10 @@ export default function Portal() {
     setBusy(true);
     try {
       const value = await api<Person>("/auth/login", Object.fromEntries(data));
-      const work = await api<Workspace>("/workspace");
+      const work =
+        value.sandbox_role === "root" || value.sandbox_role === "pending"
+          ? null
+          : await api<Workspace>("/workspace");
       setUser(value);
       setWorkspace(work);
     } catch (e) {
@@ -228,7 +255,6 @@ export default function Portal() {
       navigate("overview");
       setSearch("");
       setShowAllPeople(false);
-      setAssignmentOrgId("");
       setDirect(false);
     } catch (e) {
       setError((e as Error).message);
@@ -273,14 +299,7 @@ export default function Portal() {
           election_note: role === "chair" ? data.get("election_note") : "",
         }),
       "역할을 등록했습니다. 기간과 담당 범위를 확인해 주세요.",
-      (message, error) => {
-        setGrantFeedback({ message, error });
-        if (!error) {
-          setAssignmentOrgId(
-            workspace?.units.find((u) => u.id === scopeId)?.org_id || "",
-          );
-        }
-      },
+      (message, error) => setGrantFeedback({ message, error }),
     );
   }
   async function register(e: FormEvent<HTMLFormElement>) {
@@ -322,44 +341,41 @@ export default function Portal() {
     return (
       <main className="loading">연이음의 업무 공간을 불러오고 있습니다…</main>
     );
+  if (sandbox === null)
+    return <main className="loading">서버에 연결할 수 없습니다.</main>;
+  if (sandbox && (!user || !workspace))
+    return (
+      <SandboxAccess
+        user={user}
+        busy={busy}
+        error={error}
+        onLogin={login}
+        onLogout={logout}
+      />
+    );
   if (!user || !workspace)
     return (
       <main className="login-page">
-        <section className="login-story">
+        <LoginBackdrop />
+        <header className="login-top">
           <Brand />
-          <p className="eyebrow">YEONIEUM · STUDENT GOVERNANCE</p>
-          <h1>
-            담당자는 바뀌어도,
-            <br />
-            우리의 기록은 이어지도록.
-          </h1>
-          <p>
-            연암공과대학교 학생자치기구의
-            <br />
-            자료와 업무를 연결하는 공동의 공간, 연이음.
-          </p>
-          <figure className="mascot-card">
-            <img
-              src="/brand/cornbee.png"
-              alt="연암공과대학교 마스코트 커너비"
-              width="168"
-              height="168"
-            />
-            <figcaption>
-              <strong>커너비와 함께 이어가요.</strong>우리의 활동과 기록이
-              <br />
-              다음 담당자에게 닿도록.
-            </figcaption>
-          </figure>
-          <div className="story-foot">
-            총학생회 · 학과협의회 · 신문방송국 · 연합동아리 · 모니터링단
-          </div>
-        </section>
-        <section className="login-panel">
-          <span className="pill">LOCAL PROTOTYPE</span>
-          <h2>연이음에 오신 것을 환영합니다</h2>
-          <p className="muted">
-            가상 계정으로 조직과 권한 흐름을 확인해 보세요.
+          <span className="login-school">
+            연암공과대학교<span aria-hidden="true">/</span>학생자치기구 통합
+            운영
+          </span>
+          <span className="login-mode">로컬 시연</span>
+        </header>
+        <section className="login-card" aria-labelledby="login-title">
+          <img
+            className="login-mascot"
+            src="/brand/cornbee.png"
+            alt="연암공과대학교 마스코트 커너비"
+            width="64"
+            height="64"
+          />
+          <h2 id="login-title">연이음에 오신 것을 환영합니다</h2>
+          <p className="login-lede">
+            담당자는 바뀌어도, 우리의 기록은 이어지도록.
           </p>
           <form onSubmit={login}>
             <label>
@@ -409,7 +425,7 @@ export default function Portal() {
               />
             </label>
             <button className="primary" disabled={busy}>
-              {busy ? "로그인 중…" : "업무 공간으로 들어가기 →"}
+              {busy ? "로그인 중…" : "업무 공간으로 들어가기"}
             </button>
           </form>
           {error && (
@@ -418,13 +434,15 @@ export default function Portal() {
             </p>
           )}
           <aside className="demo-note">
-            가상 데이터만 사용하는 로컬 시연입니다.
+            가상 데이터만 쓰는 시연입니다. 실제 개인정보와 학교 자료는 입력하지
+            마세요.
             <br />
-            시연 비밀번호: <code>Yeonieum-demo-2026!</code>
-            <br />
-            실제 개인정보와 학교 자료는 입력하지 마세요.
+            시연 비밀번호 <code>Yeonieum-demo-2026!</code>
           </aside>
         </section>
+        <p className="login-foot">
+          총학생회, 학과협의회, 신문방송국, 연합동아리, 모니터링단이 함께 씁니다
+        </p>
       </main>
     );
   const own = workspace.assignments.filter(
@@ -448,47 +466,54 @@ export default function Portal() {
   const visiblePeople =
     query || showAllPeople ? people : people.filter((p) => leaderIds.has(p.id));
   const hiddenPeopleCount = people.length - visiblePeople.length;
-  const roleUnits = workspace.units.filter(
-    (u) =>
-      Boolean(u.active) &&
-      workspace.grant_options.some((o) => o.unit_id === u.id),
-  );
-  const grantOrganizations = workspace.units.filter(
-    (u) =>
-      u.kind === "organization" &&
-      u.active &&
-      roleUnits.some((t) => t.org_id === u.id),
-  );
-  const roleOptions = workspace.grant_options.filter(
-    (o) => o.unit_id === scopeId,
-  );
+  // The teacher appoints each organization's representative (총학생회장, 국장, 연합동아리장 …)
+  // and each department's 학회장; others see the roles they may grant. 의장 needs an election
+  // record and is not offered here.
+  const grantChoices = workspace.grant_options
+    .filter((o) => {
+      if (o.role === "chair") return false;
+      if (!user.is_admin) return true;
+      const target = workspace.units.find((u) => u.id === o.unit_id);
+      return (
+        (o.role === "head" && target?.kind === "organization") ||
+        o.role === "department_head"
+      );
+    })
+    .sort((left, right) =>
+      path(left.unit_id).localeCompare(path(right.unit_id), "ko"),
+    );
+  const affiliation = (person: Person) =>
+    (person.unit_ids || [])
+      .map((id) => workspace.units.find((u) => u.id === id)?.org_id)
+      .filter((id, index, all) => id && all.indexOf(id) === index)
+      .map((id) => workspace.units.find((u) => u.id === id)?.name)
+      .join(", ");
+  const currentRoles = (personId: string) =>
+    workspace.assignments.filter(
+      (a) =>
+        a.user_id === personId &&
+        !a.revoked_at &&
+        (a.effective ||
+          new Date(a.starts_at) > new Date(workspace.server_time)),
+    );
+  // A class rep's label already names its grade and class; beside the path, keep the role only.
+  const roleName = (roleKey: string, label: string) =>
+    roleKey === "class_rep" ? label.split(" ").pop() || label : label;
+  const canRevoke = (a: Assignment) =>
+    !a.revoked_at &&
+    a.user_id !== user.id &&
+    Boolean(
+      user.is_admin ||
+      workspace.grant_options.some(
+        (o) => o.unit_id === a.unit_id && o.role === a.role,
+      ),
+    );
   const registerUnits = workspace.units.filter((u) =>
     user.is_admin
       ? u.kind === "organization" && Boolean(u.active)
       : workspace.grant_options.some((o) => o.unit_id === u.id),
   );
   const nowYear = seoulYear(workspace.server_time);
-  const listedAssignments = workspace.assignments.filter(
-    (a) =>
-      !a.revoked_at &&
-      (a.role !== "chair" ||
-        !workspace.assignments.some(
-          (parent) => parent.id === a.prerequisite_id && !parent.revoked_at,
-        )),
-  );
-  const assignmentOrganizations = workspace.units.filter(
-    (u) => u.kind === "organization" && Boolean(u.active),
-  );
-  const selectedAssignmentOrg = assignmentOrganizations.find(
-    (u) => u.id === assignmentOrgId,
-  );
-  const visibleAssignments = selectedAssignmentOrg
-    ? listedAssignments.filter(
-        (a) =>
-          workspace.units.find((u) => u.id === a.unit_id)?.org_id ===
-          selectedAssignmentOrg.id,
-      )
-    : [];
   const canAudit = Boolean(
     user.is_admin || own.some((a) => ["head", "chair"].includes(a.role)),
   );
@@ -498,6 +523,8 @@ export default function Portal() {
       user={user}
       tab={tab}
       canAudit={canAudit}
+      showKnowledge={showKnowledge}
+      sectionNavigationRef={setSectionNavigation}
       onNavigate={navigate}
       onActivity={() => void activity()}
       onLogout={() => void logout()}
@@ -507,41 +534,34 @@ export default function Portal() {
       }}
     >
       <main className="content">
-        {tab !== "documents" && (
+        {tab !== "documents" && tab !== "knowledge" && (
           <div className="page-heading">
             <div>
-              <p className="eyebrow">
-                {tab === "overview"
-                  ? "YOUR CONNECTED WORKSPACE"
-                  : tab === "roles"
-                    ? "PEOPLE & RESPONSIBILITIES"
-                    : tab === "budgets"
-                      ? "BUDGET & SETTLEMENT"
-                      : tab === "handovers"
-                        ? "HANDOVER & CONTINUITY"
-                        : "ACTIVITY LOG"}
-              </p>
               <h1>
                 {tab === "overview"
-                  ? "대시보드"
+                  ? `${user.name}${user.name.endsWith("선생님") ? "" : "님"}, 환영합니다.`
                   : tab === "roles"
                     ? "조직과 담당자 관리"
-                    : tab === "budgets"
-                      ? "예산과 정산"
-                      : tab === "handovers"
-                        ? "인수인계"
-                        : "업무의 흐름을 기록합니다"}
+                    : tab === "drafting"
+                      ? "AI 문서 작성"
+                      : tab === "budgets"
+                        ? "예산과 정산"
+                        : tab === "handovers"
+                          ? "인수인계"
+                          : "업무의 흐름을 기록합니다"}
               </h1>
               <p className="muted">
                 {tab === "overview"
-                  ? `${user.name}님, 오늘의 일정을 살펴보고 필요한 업무를 시작하세요.`
+                  ? "오늘의 일정을 확인하고, 단체 자료와 인수인계 기록을 찾아보세요."
                   : tab === "roles"
                     ? "직책과 담당 범위, 임기를 함께 확인하고 권한을 부여합니다."
-                    : tab === "budgets"
-                      ? "단체별 연간 예산과 실제 지출·검토·정산을 확인합니다."
-                      : tab === "handovers"
-                        ? "자료와 업무를 다음 담당자에게 전달하고 인수 확인을 남깁니다."
-                        : "역할 변경의 주체와 시각을 확인하세요."}
+                    : tab === "drafting"
+                      ? "학습된 양식을 참고해 입력한 내용으로 문서 초안을 만듭니다."
+                      : tab === "budgets"
+                        ? "단체별 연간 예산과 실제 지출·검토·정산을 확인합니다."
+                        : tab === "handovers"
+                          ? "자료와 업무를 다음 담당자에게 전달하고 인수 확인을 남깁니다."
+                          : "역할 변경의 주체와 시각을 확인하세요."}
               </p>
             </div>
             <div className="date-label">
@@ -564,12 +584,22 @@ export default function Portal() {
           <DocumentLibrary
             time={workspace.server_time}
             isAdmin={Boolean(user.is_admin)}
+            navigationTarget={sectionNavigation}
             notification={
               notification?.kind === "document" ? notification : null
             }
           />
         )}
+        {tab === "drafting" && (
+          <AiDraftWorkspace isAdmin={Boolean(user.is_admin)} />
+        )}
         {tab === "budgets" && <BudgetWorkspace user={user} />}
+        {tab === "knowledge" && showKnowledge && (
+          <KnowledgeWorkspace
+            key={user.id}
+            onOpenLibrary={() => navigate("documents")}
+          />
+        )}
         {tab === "handovers" && <HandoverWorkspace user={user} />}
         {tab === "overview" && (
           <Dashboard
@@ -589,420 +619,261 @@ export default function Portal() {
                 onChanged={refresh}
               />
             )}
-            {(Boolean(user.is_admin) ||
-              workspace.unit_creation_options.length > 0) && (
-              <StructureManagement
-                workspace={workspace}
-                onChanged={refresh}
-                onClassReady={(id) => {
-                  setGrantOrgId("council");
-                  setScopeId(id);
-                  setRole("class_rep");
-                  setRecipientId("");
-                  setGrantFeedback(null);
-                }}
-              />
+            {user.sandbox_role === "teacher" && (
+              <SignupManagement units={workspace.units} onChanged={refresh} />
             )}
-            <div className="panel people-panel">
-              <div className="section-heading">
-                <div>
-                  <h2>
-                    담당자 목록 <span className="count">{people.length}</span>
-                  </h2>
-                  <p className="muted">
-                    자치단체장부터 표시합니다. 더보기로 나머지 담당자를
-                    확인하세요. 연락처와 학번은 허용된 관리 범위에서만
-                    표시됩니다.
-                  </p>
+            <div className="roles-main">
+              <div className="panel people-panel">
+                <div className="section-heading">
+                  <div>
+                    <h2>
+                      담당자 목록 <span className="count">{people.length}</span>
+                    </h2>
+                    <p className="muted">
+                      자치단체장부터 표시합니다. 더보기로 나머지 담당자를
+                      확인하세요. 연락처와 학번은 허용된 관리 범위에서만
+                      표시됩니다.
+                    </p>
+                  </div>
+                  {!sandbox && (
+                    <button
+                      className="primary"
+                      disabled={!registerUnits.length}
+                      onClick={() => registration.current?.showModal()}
+                    >
+                      ＋ 가상 담당자 등록
+                    </button>
+                  )}
                 </div>
-                <button
-                  className="primary"
-                  disabled={!registerUnits.length}
-                  onClick={() => registration.current?.showModal()}
-                >
-                  ＋ 가상 담당자 등록
-                </button>
-              </div>
-              <label className="search">
-                담당자 검색
-                <input
-                  placeholder="이름 또는 단체명으로 검색"
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setShowAllPeople(false);
-                  }}
-                />
-              </label>
-              <div className="table-scroll" id="people-list">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>담당자</th>
-                      <th>소속</th>
-                      <th>담당 정보</th>
-                      {Boolean(user.is_admin) && <th>관리</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visiblePeople.map((p) => (
-                      <tr key={p.id}>
-                        <td>
-                          <strong>{p.name}</strong>
-                        </td>
-                        <td>
-                          {p.unit_ids?.length
-                            ? p.unit_ids.map((id) => (
-                                <div key={id}>{path(id)}</div>
-                              ))
-                            : "학생성공센터"}
-                        </td>
-                        <td>
-                          {p.identifier ? (
-                            <>
-                              <div>{p.identifier}</div>
-                              {p.email_verified === 0 && (
-                                <small>초대 인증 대기(로컬)</small>
-                              )}
-                              <small>
-                                {p.email} · {p.phone}
-                              </small>
-                            </>
-                          ) : (
-                            <span className="muted">열람 범위 제한</span>
-                          )}
-                        </td>
-                        {Boolean(user.is_admin) && (
+                <label className="search">
+                  담당자 검색
+                  <input
+                    placeholder="이름 또는 단체명으로 검색"
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setShowAllPeople(false);
+                    }}
+                  />
+                </label>
+                <div className="table-scroll" id="people-list">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>담당자</th>
+                        <th>소속</th>
+                        <th>역할</th>
+                        <th>담당 정보</th>
+                        {Boolean(user.is_admin) && <th>관리</th>}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visiblePeople.map((p) => (
+                        <tr key={p.id}>
                           <td>
-                            {!p.is_admin && (
-                              <button
-                                className="text-button"
-                                onClick={() => setRemovePerson(p)}
-                                aria-label={`${p.name} 제거`}
-                              >
-                                제거
-                              </button>
+                            <strong>{p.name}</strong>
+                          </td>
+                          <td>
+                            {p.unit_ids?.length
+                              ? p.unit_ids.map((id) => (
+                                  <div key={id}>{path(id)}</div>
+                                ))
+                              : "학생성공센터"}
+                          </td>
+                          <td className="person-roles">
+                            {currentRoles(p.id).length ? (
+                              currentRoles(p.id).map((a) => {
+                                const label = roleName(
+                                  a.role,
+                                  a.role_label || workspace.roles[a.role],
+                                );
+                                return (
+                                  <div key={a.id}>
+                                    <span>
+                                      {path(a.unit_id)} · {label}
+                                      {!a.effective && (
+                                        <small> (시작 대기)</small>
+                                      )}
+                                    </span>
+                                    {canRevoke(a) && (
+                                      <button
+                                        type="button"
+                                        className="text-button"
+                                        aria-label={`${p.name} ${label} 회수`}
+                                        onClick={() => {
+                                          setRevokeRow(a);
+                                          revocation.current?.showModal();
+                                        }}
+                                      >
+                                        회수
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })
+                            ) : (
+                              <span className="muted">없음</span>
                             )}
                           </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {!visiblePeople.length && (
-                  <p className="empty">
-                    {query
-                      ? "검색 결과가 없습니다."
-                      : "표시할 자치단체장이 없습니다. 더보기로 나머지 담당자를 확인하세요."}
-                  </p>
+                          <td>
+                            {p.identifier ? (
+                              <>
+                                <div>{p.identifier}</div>
+                                {p.email_verified === 0 && (
+                                  <small>
+                                    초대 인증 대기(로컬)
+                                    {invites.get(p.id) && (
+                                      <>
+                                        {" · "}
+                                        <a
+                                          href={invites.get(p.id)}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          aria-label={`${p.name} 초대 확인 열기`}
+                                        >
+                                          초대 확인 열기
+                                        </a>
+                                      </>
+                                    )}
+                                  </small>
+                                )}
+                                <small>
+                                  {p.email} · {p.phone}
+                                </small>
+                              </>
+                            ) : (
+                              <span className="muted">열람 범위 제한</span>
+                            )}
+                          </td>
+                          {Boolean(user.is_admin) && (
+                            <td>
+                              {!p.is_admin && (
+                                <button
+                                  className="text-button"
+                                  onClick={() => setRemovePerson(p)}
+                                  aria-label={`${p.name} 제거`}
+                                >
+                                  제거
+                                </button>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {!visiblePeople.length && (
+                    <p className="empty">
+                      {query
+                        ? "검색 결과가 없습니다."
+                        : "표시할 자치단체장이 없습니다. 더보기로 나머지 담당자를 확인하세요."}
+                    </p>
+                  )}
+                </div>
+                {!query && (hiddenPeopleCount > 0 || showAllPeople) && (
+                  <button
+                    type="button"
+                    className="people-more"
+                    aria-expanded={showAllPeople}
+                    aria-controls="people-list"
+                    onClick={() => setShowAllPeople(!showAllPeople)}
+                  >
+                    {showAllPeople
+                      ? "접기 · 자치단체장만 보기"
+                      : `더보기 · 나머지 담당자 ${hiddenPeopleCount}명`}
+                  </button>
                 )}
               </div>
-              {!query && (hiddenPeopleCount > 0 || showAllPeople) && (
-                <button
-                  type="button"
-                  className="people-more"
-                  aria-expanded={showAllPeople}
-                  aria-controls="people-list"
-                  onClick={() => setShowAllPeople(!showAllPeople)}
-                >
-                  {showAllPeople
-                    ? "접기 · 자치단체장만 보기"
-                    : `더보기 · 나머지 담당자 ${hiddenPeopleCount}명`}
-                </button>
-              )}
-            </div>
-            <AcademicGroups groups={workspace.sharing_groups} />
-            {registerUnits.length > 0 && (
-              <InvitationOutbox workspace={workspace} onChanged={refresh} />
-            )}
-            <div className="two-columns roles-layout">
-              <section className="panel assignments-panel">
-                <h2>역할과 임기</h2>
-                <p className="muted">
-                  계정별 업무 권한·담당 범위·유효기간을 관리합니다. 역할 회수는
-                  계정을 제거하지 않습니다. 회수된 역할은 이 목록에서 숨기며
-                  활동 이력은 보존합니다.
-                </p>
-                <div
-                  className="assignment-organizations"
-                  role="group"
-                  aria-label="역할과 임기 단체 선택"
-                >
-                  {assignmentOrganizations.map((org) => {
-                    const count = new Set(
-                      listedAssignments
-                        .filter(
-                          (a) =>
-                            workspace.units.find((u) => u.id === a.unit_id)
-                              ?.org_id === org.id,
-                        )
-                        .map((a) => a.user_id),
-                    ).size;
-                    return (
-                      <button
-                        type="button"
-                        key={org.id}
-                        aria-label={`${org.name} 역할 보기`}
-                        aria-pressed={selectedAssignmentOrg?.id === org.id}
-                        onClick={() => setAssignmentOrgId(org.id)}
-                      >
-                        <strong>{org.name}</strong>
-                        <span>{count}명</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                {selectedAssignmentOrg && (
-                  <h3 className="assignment-group-heading">
-                    {selectedAssignmentOrg.name} 담당자
-                  </h3>
-                )}
-                <div className="assignment-list">
-                  {visibleAssignments.map((a) => (
-                    <article key={a.id} className="assignment">
-                      <div>
-                        <span className={`state ${a.effective ? "live" : ""}`}>
-                          {a.effective
-                            ? "유효"
-                            : new Date(a.starts_at) >
-                                new Date(workspace.server_time)
-                              ? "시작 대기"
-                              : "비활성"}
-                        </span>
-                        <h3>
-                          {workspace.users.find((p) => p.id === a.user_id)
-                            ?.name || "이전 담당자"}{" "}
-                          <small>
-                            {a.role_label || workspace.roles[a.role]}
-                          </small>
-                        </h3>
-                        <p>{path(a.unit_id)}</p>
-                        <small>
-                          {date(a.starts_at)} —{" "}
-                          {date(lastIncludedInstant(a.ends_at))}
-                        </small>
-                        <AcademicChairControls
-                          assignment={a}
-                          workspace={workspace}
-                          admin={Boolean(user.is_admin)}
-                          onAppoint={setChairCandidate}
-                          onRevoke={(row) => {
-                            setRevokeRow(row);
-                            revocation.current?.showModal();
-                          }}
-                        />
-                      </div>
-                      {!a.revoked_at &&
-                        a.user_id !== user.id &&
-                        (user.is_admin ||
-                          workspace.grant_options.some(
-                            (o) => o.unit_id === a.unit_id && o.role === a.role,
-                          )) && (
-                          <button
-                            className="text-button"
-                            onClick={() => {
-                              setRevokeRow(a);
-                              revocation.current?.showModal();
-                            }}
-                          >
-                            회수
-                          </button>
-                        )}
-                    </article>
-                  ))}
-                </div>
-                {!visibleAssignments.length && (
-                  <p className="empty">
-                    {selectedAssignmentOrg
-                      ? "이 단체에 조회 가능한 역할이 없습니다."
-                      : "단체를 선택하면 해당 담당자의 역할과 임기가 표시됩니다."}
-                  </p>
-                )}
-              </section>
               <section className="panel grant-panel">
                 <h2>역할 부여</h2>
                 <p className="muted">
-                  단체와 담당 범위를 먼저 선택하면 부여할 수 있는 역할이
-                  표시됩니다. 본인의 권한은 변경할 수 없습니다.
+                  {user.is_admin
+                    ? "등록된 학생 중에서 총학생회장·학회장·국장·연합동아리장 같은 단체 대표를 지정합니다."
+                    : "내가 지정할 수 있는 역할을 고르고 담당자를 지정합니다."}{" "}
+                  본인의 권한은 변경할 수 없습니다.
                 </p>
-                {roleUnits.length ? (
+                {grantChoices.length ? (
                   <form
                     onSubmit={grant}
                     onInvalid={() =>
                       setGrantFeedback({
-                        message:
-                          "담당자·역할·담당 범위·임기 등 필수 입력을 확인해 주세요.",
+                        message: "역할·대상 담당자·임기를 확인해 주세요.",
                         error: true,
                       })
                     }
                   >
                     <label>
-                      단체
-                      <select
-                        aria-label="단체"
-                        value={grantOrgId}
-                        required
-                        onChange={(e) => {
-                          setGrantOrgId(e.target.value);
-                          setScopeId("");
-                          setRole("");
-                          setRecipientId("");
-                          setGrantFeedback(null);
-                        }}
-                      >
-                        <option value="" disabled>
-                          단체 선택
-                        </option>
-                        {grantOrganizations.map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      담당 범위
-                      <select
-                        aria-label="담당 범위"
-                        name="unit_id"
-                        value={scopeId}
-                        required
-                        disabled={!grantOrgId}
-                        onChange={(e) => {
-                          setScopeId(e.target.value);
-                          setRole("");
-                          setRecipientId("");
-                          setGrantFeedback(null);
-                        }}
-                      >
-                        <option value="" disabled>
-                          단체 전체 또는 하위 조직 선택
-                        </option>
-                        {roleUnits
-                          .filter((u) => u.org_id === grantOrgId)
-                          .map((u) => (
-                            <option key={u.id} value={u.id}>
-                              {path(u.id)}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                    <label>
                       역할
                       <select
                         aria-label="역할"
-                        name="role"
-                        value={role}
+                        value={scopeId && role ? `${scopeId}|${role}` : ""}
                         required
-                        disabled={!scopeId}
                         onChange={(e) => {
-                          setRole(e.target.value);
+                          const [unitId, roleKey] = e.target.value.split("|");
+                          setScopeId(unitId);
+                          setRole(roleKey);
                           setGrantFeedback(null);
                         }}
                       >
                         <option value="" disabled>
-                          범위에 맞는 역할 선택
+                          지정할 역할 선택
                         </option>
-                        {roleOptions.map((o) => (
-                          <option key={o.role} value={o.role}>
-                            {o.label}
+                        {grantChoices.map((o) => (
+                          <option
+                            key={`${o.unit_id}|${o.role}`}
+                            value={`${o.unit_id}|${o.role}`}
+                          >
+                            {path(o.unit_id)} · {roleName(o.role, o.label)}
                           </option>
                         ))}
                       </select>
                     </label>
+                    <input type="hidden" name="unit_id" value={scopeId} />
+                    <input type="hidden" name="role" value={role} />
                     <label>
                       대상 담당자
                       <select
                         name="user_id"
                         required
                         value={recipientId}
-                        disabled={!role}
                         onChange={(e) => {
                           setRecipientId(e.target.value);
                           setGrantFeedback(null);
                         }}
                       >
                         <option value="" disabled>
-                          담당자 선택
+                          학생 선택
                         </option>
                         {workspace.users
                           .filter((p) => p.id !== user.id && !p.is_admin)
                           .map((p) => (
                             <option key={p.id} value={p.id}>
                               {p.name}
+                              {affiliation(p) ? ` · ${affiliation(p)}` : ""}
                             </option>
                           ))}
                       </select>
                     </label>
-                    {role === "chair" ? (
-                      <>
-                        <label>
-                          선출자의 학회장 자격
-                          <select
-                            name="prerequisite_id"
-                            key={recipientId}
-                            required
-                            defaultValue=""
-                          >
-                            <option value="" disabled>
-                              공식 임기를 공유할 학회장 자격
-                            </option>
-                            {workspace.assignments
-                              .filter(
-                                (a) =>
-                                  a.role === "department_head" &&
-                                  a.effective &&
-                                  a.user_id === recipientId,
-                              )
-                              .map((a) => (
-                                <option value={a.id} key={a.id}>
-                                  {
-                                    workspace.users.find(
-                                      (p) => p.id === a.user_id,
-                                    )?.name
-                                  }{" "}
-                                  · {path(a.unit_id)} ({date(a.starts_at)} —{" "}
-                                  {date(lastIncludedInstant(a.ends_at))})
-                                </option>
-                              ))}
-                          </select>
-                        </label>
-                        <label>
-                          선출 확인 내용
-                          <textarea
-                            name="election_note"
-                            required
-                            maxLength={300}
-                            placeholder="학회장 투표에 따른 선출 결과 확인 내용을 입력하세요."
-                          />
-                        </label>
-                        <p className="form-note">
-                          의장 임기는 연결된 본인의 학회장 임기와 같습니다. 투표
-                          자체를 이 화면에서 진행하지 않습니다.
-                        </p>
-                      </>
-                    ) : (
-                      <div className="date-inputs">
-                        <label>
-                          임기 시작
-                          <input
-                            name="starts_at"
-                            type="date"
-                            required
-                            defaultValue={`${nowYear}-01-01`}
-                          />
-                        </label>
-                        <label>
-                          임기 종료 (당일 포함)
-                          <input
-                            name="ends_at"
-                            type="date"
-                            required
-                            defaultValue={`${nowYear}-12-31`}
-                          />
-                        </label>
-                      </div>
-                    )}
+                    <div className="date-inputs">
+                      <label>
+                        임기 시작
+                        <input
+                          name="starts_at"
+                          type="date"
+                          required
+                          defaultValue={`${nowYear}-01-01`}
+                        />
+                      </label>
+                      <label>
+                        임기 종료 (당일 포함)
+                        <input
+                          name="ends_at"
+                          type="date"
+                          required
+                          defaultValue={`${nowYear}-12-31`}
+                        />
+                      </label>
+                    </div>
                     {grantFeedback && (
                       <p
                         role={grantFeedback.error ? "alert" : "status"}
@@ -1057,16 +928,6 @@ export default function Portal() {
           <span>조직 · 권한 · 자료실 · 예산 · 인수인계 로컬 프로토타입</span>
         </footer>
       </main>
-      <ChairDesignationDialog
-        head={chairCandidate}
-        workspace={workspace}
-        onClose={() => setChairCandidate(null)}
-        onChanged={refresh}
-        onComplete={() => {
-          setChairCandidate(null);
-          setNotice("선출된 학회장에게 의장 표시를 연결했습니다.");
-        }}
-      />
       <RemovePersonDialog
         person={removePerson}
         onClose={() => setRemovePerson(null)}

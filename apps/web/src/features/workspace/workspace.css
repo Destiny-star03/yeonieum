@@ -1,8 +1,9 @@
-/* Shared workspace layout. The linen palette remains defined in style.css. */
+/* Shared workspace layout. The campus palette tokens live in style.css :root. */
 .app-shell.workspace-shell {
-  --workspace-sidebar-width: 232px;
+  --workspace-open-width: 288px;
+  --workspace-sidebar-width: var(--workspace-open-width);
   grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr);
-  grid-template-rows: 64px minmax(0, 1fr);
+  grid-template-rows: 72px minmax(0, 1fr);
   max-width: none;
   margin: 0;
   min-height: 100vh;
@@ -10,13 +11,15 @@
   border-radius: 0;
   box-shadow: none;
   background: var(--canvas);
+  /* Opening and closing the menu glides instead of jumping. */
+  transition: grid-template-columns 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .workspace-shell.is-collapsed {
-  --workspace-sidebar-width: 72px;
+  --workspace-sidebar-width: 80px;
 }
 .workspace-icon {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   flex-shrink: 0;
 }
 .workspace-header {
@@ -24,11 +27,12 @@
   position: sticky;
   top: 0;
   z-index: 30;
-  height: 64px;
+  height: 72px;
   display: flex;
   align-items: center;
   gap: 25px;
-  padding: 0 24px;
+  /* 27px = sidebar gutter (20) + mark inset (7): the logo sits on the same line as the 연 mark. */
+  padding: 0 24px 0 27px;
   background: var(--panel);
   border-bottom: 1px solid var(--soft);
 }
@@ -40,7 +44,7 @@
   flex-shrink: 0;
 }
 .workspace-header .brand-wordmark {
-  font-size: 25px;
+  font-size: 28px;
 }
 .workspace-header .brand-logo img {
   width: 32px;
@@ -51,7 +55,7 @@
 }
 .workspace-school {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
 }
 .workspace-school > span {
   margin: 0 10px;
@@ -68,7 +72,7 @@
   background: var(--canvas);
   border: 1px solid var(--soft);
   padding: 6px 9px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
   border-radius: 5px;
   white-space: nowrap;
@@ -84,7 +88,7 @@
 }
 .workspace-account strong {
   display: block;
-  font-size: 12px;
+  font-size: 14px;
   max-width: 140px;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -92,13 +96,13 @@
 }
 .workspace-account small {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
 }
 .workspace-account .avatar {
   background: var(--soft);
   width: 31px;
   height: 31px;
-  font-size: 12px;
+  font-size: 14px;
 }
 .workspace-signout {
   display: flex;
@@ -110,7 +114,7 @@
   border-radius: 0;
   background: transparent;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
   white-space: nowrap;
 }
 .workspace-signout svg {
@@ -119,41 +123,69 @@
 }
 .workspace-shell .workspace-sidebar {
   position: sticky;
-  top: 64px;
+  top: 72px;
   align-self: start;
   width: var(--workspace-sidebar-width);
-  height: calc(100vh - 64px);
-  padding: 24px 13px 17px;
-  border-right: 1px solid var(--soft);
+  height: calc(100vh - 72px);
+  /* 20px left gutter holds the thread; icons sit on one vertical axis open or closed. */
+  padding: 24px 14px 17px 20px;
+  border-right: 0;
+  transition: width 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
   border-radius: 0;
+  /* Night-ink column: every token flips here, so nested menus follow. */
+  --ink: #eef2f6;
+  --muted: #a3b0bd;
+  --panel: #1b2733;
+  --canvas: #233241;
+  --soft: #2d3d4d;
+  --line: #3e5063;
+  color: var(--ink);
   background: var(--panel);
   overflow: visible;
+  clip-path: inset(0 -16px 0 0);
+}
+/* The thread of 연이음 runs down the column and is knotted at "you are here". */
+.workspace-shell .workspace-sidebar::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 11px;
+  width: 2px;
+  background: #f2c20038;
+  pointer-events: none;
 }
 .workspace-selector {
   display: flex;
   gap: 9px;
   align-items: center;
-  padding: 0 6px 24px;
+  /* Mark (32px) centered in the closed 46px column: (46 - 32) / 2. */
+  padding: 0 0 24px 7px;
+  white-space: nowrap;
+}
+.workspace-selector > div {
+  min-width: 0;
+  overflow: hidden;
 }
 .workspace-selector-mark {
-  width: 31px;
-  height: 31px;
+  width: 32px;
+  height: 32px;
   border: 1px solid var(--line);
   border-radius: 8px;
   display: grid;
   place-items: center;
   font-weight: 750;
-  font-size: 14px;
+  font-size: 16px;
   flex-shrink: 0;
   background: var(--canvas);
 }
 .workspace-selector strong {
-  font-size: 12px;
+  font-size: 16px;
   display: block;
 }
 .workspace-selector small {
   display: block;
-  font-size: 10px;
+  font-size: 13px;
   margin-top: 2px;
 }
 .workspace-collapse {
@@ -174,13 +206,36 @@
   width: 14px;
   height: 14px;
 }
-.workspace-shell nav {
+.workspace-shell #workspace-navigation {
   display: flex;
   flex-direction: column;
   gap: 0;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+  /* Reach the sidebar edge so the scroll clip does not cut the thread knot. */
+  margin-left: -20px;
+  padding-left: 20px;
+}
+/* The sidebar scrolls by wheel, touch and keyboard but never shows a scrollbar. */
+.workspace-sidebar
+  :is(
+    #workspace-navigation,
+    .library-nav-primary,
+    .library-nav-years,
+    .workspace-scope > div
+  ) {
+  scrollbar-width: none;
+}
+.workspace-sidebar
+  :is(
+    #workspace-navigation,
+    .library-nav-primary,
+    .library-nav-years,
+    .workspace-scope > div
+  )::-webkit-scrollbar {
+  display: none;
 }
 .workspace-nav-group {
   border-top: 1px solid var(--soft);
@@ -192,39 +247,80 @@
 }
 .workspace-nav-label {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 550;
-  margin: 0 10px 9px;
+  margin: 0 12px 9px;
+  white-space: nowrap;
 }
-.workspace-shell nav button {
+.workspace-nav-group > button {
   display: flex;
   gap: 10px;
   align-items: center;
   text-align: left;
+  /* 12 + 22px icon + 12 = the 46px closed column, so the icon never moves. */
   padding: 11px 12px;
   width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
   flex: initial;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--muted);
-  margin: 3px 0;
-  min-height: 42px;
+  margin: 2px 0;
+  min-height: 48px;
 }
-.workspace-shell nav button span {
-  font-size: 12px;
+.workspace-nav-group > button span {
+  font-size: 16px;
   font-weight: 500;
 }
-.workspace-shell nav button.active {
-  background: var(--soft);
+.workspace-nav-group > button:hover:not(:disabled) {
+  filter: none;
   color: var(--ink);
+  background: #ffffff0d;
 }
-.workspace-shell nav button.active .workspace-nav-text {
+.workspace-nav-group > button.active {
+  position: relative;
+  overflow: visible;
+  background: #ffffff14;
+  color: #ffffff;
+}
+.workspace-nav-group > button.active::after {
+  content: "";
+  position: absolute;
+  left: -9px;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  background: var(--thread);
+}
+.workspace-nav-group > button.active::before {
+  content: "";
+  position: absolute;
+  left: -13px;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--thread);
+  box-shadow: 0 0 0 3px var(--panel);
+  z-index: 1;
+}
+.workspace-nav-group > button.active .workspace-nav-text {
   font-weight: 750;
+}
+.workspace-section-navigation {
+  margin: 4px 0 8px 20px;
+  padding-left: 8px;
+  border-left: 1px solid var(--soft);
+}
+.workspace-shell.is-documents :is(.workspace-scope, .workspace-sidebar-note) {
+  display: none;
 }
 .workspace-nav-count {
   margin-left: auto;
-  font-size: 10px;
+  font-size: 13px;
   border: 1px solid var(--line);
   padding: 0 5px;
   border-radius: 4px;
@@ -242,7 +338,7 @@
   padding: 0 9px;
 }
 .workspace-scope > div > span {
-  font-size: 10px;
+  font-size: 13px;
   border: 1px solid var(--soft);
   background: var(--canvas);
   border-radius: 4px;
@@ -252,18 +348,18 @@
 .workspace-scope > small {
   display: block;
   padding: 0 10px;
-  font-size: 10px;
+  font-size: 12px;
 }
 .workspace-sidebar-note {
   border-top: 1px solid var(--soft);
   padding: 17px 8px 0;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
 }
 .workspace-sidebar-note small {
   display: block;
   margin-top: 5px;
-  font-size: 9px;
+  font-size: 11px;
 }
 .workspace-note-dot {
   display: inline-block;
@@ -278,33 +374,6 @@
   overflow: visible;
   background: var(--canvas);
 }
-.workspace-banner {
-  height: 43px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 0 32px;
-  background: var(--muted);
-  color: var(--panel);
-  font-size: 11px;
-}
-.workspace-banner > span {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-.workspace-banner i {
-  display: inline-block;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--canvas);
-}
-.workspace-banner small {
-  color: var(--soft);
-  font-size: 10px;
-}
 .workspace-body {
   min-width: 0;
 }
@@ -318,19 +387,19 @@
   align-items: center;
 }
 .workspace-shell .page-heading h1 {
-  font-size: 24px;
+  font-size: 27px;
   letter-spacing: -0.7px;
 }
 .workspace-shell .page-heading .eyebrow {
   display: block;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 1.2px;
   margin-bottom: 5px;
 }
 .workspace-shell .panel {
   border-color: var(--soft);
-  box-shadow: 0 2px 4px #1f1d1b03;
+  box-shadow: none;
 }
 .workspace-shell .dashboard-card {
   background: var(--panel);
@@ -339,7 +408,7 @@
   padding: 23px 24px;
 }
 .workspace-shell .dashboard-card-heading h2 {
-  font-size: 14px;
+  font-size: 16px;
 }
 .workspace-shell .dashboard-card-heading p {
   color: var(--muted);
@@ -398,20 +467,39 @@
 .workspace-skip:focus {
   top: 10px;
 }
+.workspace-selector > div,
+.workspace-nav-label,
+.workspace-nav-text,
+.workspace-nav-count,
+.workspace-scope {
+  transition:
+    opacity 180ms ease,
+    visibility 0s linear 0s;
+}
 .workspace-shell.is-collapsed .workspace-selector > div,
 .workspace-shell.is-collapsed .workspace-nav-label,
 .workspace-shell.is-collapsed .workspace-nav-text,
 .workspace-shell.is-collapsed .workspace-nav-count,
-.workspace-shell.is-collapsed .workspace-scope,
-.workspace-shell.is-collapsed .workspace-sidebar-note {
-  display: none;
+.workspace-shell.is-collapsed .workspace-scope {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 120ms ease,
+    visibility 0s linear 120ms;
 }
-.workspace-shell.is-collapsed .workspace-selector {
-  padding-left: 6px;
+.workspace-collapse svg {
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.workspace-shell.is-collapsed nav button {
-  justify-content: center;
-  padding: 11px;
+.workspace-scope {
+  overflow: hidden;
+  /* Keep the open width while the column narrows, so chips never re-wrap and push the menu. */
+  width: calc(var(--workspace-open-width) - 34px);
+  flex-shrink: 0;
+}
+@media (min-width: 701px) {
+  .workspace-shell.is-collapsed .workspace-section-navigation {
+    display: none;
+  }
 }
 .workspace-shell.is-collapsed .workspace-collapse svg {
   transform: rotate(180deg);
@@ -426,14 +514,14 @@
   border: 1px solid var(--soft);
   border-radius: 12px;
   background: var(--panel);
-  box-shadow: 0 2px 4px #1f1d1b03;
+  box-shadow: none;
 }
 .quick-start-intro {
   padding: 9px 0 0 2px;
 }
 .quick-start-tag {
   display: inline-block;
-  font-size: 10px;
+  font-size: 12px;
   background: var(--canvas);
   color: var(--muted);
   padding: 5px 7px;
@@ -441,13 +529,13 @@
   margin-bottom: 15px;
 }
 .quick-start-intro h2 {
-  font-size: 21px;
+  font-size: 23px;
   line-height: 1.5;
   font-weight: 750;
   margin-bottom: 11px;
 }
 .quick-start-intro p {
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.8;
   color: var(--muted);
 }
@@ -474,7 +562,7 @@
 .quick-card:hover:not(:disabled) {
   filter: none;
   border-color: var(--line);
-  box-shadow: 0 5px 18px #1f1d1b0b;
+  box-shadow: 0 5px 18px #1b27330b;
   transform: translateY(-2px);
 }
 .quick-card-copy {
@@ -482,7 +570,7 @@
 }
 .quick-card-tag {
   display: inline-block;
-  font-size: 9px;
+  font-size: 11px;
   padding: 3px 5px;
   background: var(--canvas);
   color: var(--muted);
@@ -490,14 +578,14 @@
   margin-bottom: 8px;
 }
 .quick-card h3 {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
   margin-bottom: 7px;
   line-height: 1.6;
 }
 .quick-card p {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.8;
   font-weight: 400;
   min-height: 40px;
@@ -508,7 +596,7 @@
   justify-content: space-between;
   margin-top: 14px;
   color: var(--ink);
-  font-size: 10px;
+  font-size: 12px;
 }
 .quick-card-link svg {
   width: 14px;
@@ -527,7 +615,7 @@
   background: var(--canvas);
 }
 .quick-art-handover {
-  background: #c9bfb43d;
+  background: #d3dae23d;
 }
 .art-file-back {
   position: absolute;
@@ -539,7 +627,7 @@
   border-radius: 10px;
   padding: 23px 16px;
   transform: rotate(-9deg);
-  box-shadow: 0 4px 16px #1f1d1b05;
+  box-shadow: 0 4px 16px #1b273305;
 }
 .art-file-back span {
   display: block;
@@ -560,7 +648,7 @@
   border-radius: 10px;
   padding: 18px 15px;
   background: var(--panel);
-  box-shadow: 0 3px 14px #1f1d1b0a;
+  box-shadow: 0 3px 14px #1b27330a;
   transform: rotate(6deg);
 }
 .art-file-front svg {
@@ -580,7 +668,7 @@
   width: 70%;
 }
 .art-file-front b {
-  font-size: 8px;
+  font-size: 10px;
   color: var(--muted);
   display: block;
   margin-top: 10px;
@@ -590,7 +678,7 @@
   top: 17px;
   right: 14px;
   padding: 6px 8px;
-  font-size: 8px;
+  font-size: 10px;
   color: var(--muted);
   background: var(--panel);
   border: 1px solid var(--soft);
@@ -605,10 +693,10 @@
   border-radius: 9px;
   background: var(--panel);
   transform: rotate(-4deg);
-  box-shadow: 0 5px 15px #1f1d1b06;
+  box-shadow: 0 5px 15px #1b273306;
 }
 .art-ledger > span {
-  font-size: 9px;
+  font-size: 11px;
   color: var(--muted);
 }
 .art-bars {
@@ -663,7 +751,7 @@
   border: 1px solid var(--soft);
   border-radius: 10px;
   background: var(--panel);
-  box-shadow: 0 3px 12px #1f1d1b05;
+  box-shadow: 0 3px 12px #1b273305;
 }
 .art-person span {
   display: block;
@@ -726,7 +814,7 @@
   }
   .quick-start-intro h2 {
     margin: 0;
-    font-size: 17px;
+    font-size: 19px;
   }
   .quick-start-intro h2 br {
     display: none;
@@ -746,10 +834,10 @@
     display: none;
   }
   .app-shell.workspace-shell {
-    --workspace-sidebar-width: 204px;
+    --workspace-open-width: 232px;
   }
   .app-shell.workspace-shell.is-collapsed {
-    --workspace-sidebar-width: 72px;
+    --workspace-sidebar-width: 80px;
   }
   .quick-start-cards {
     grid-template-columns: minmax(0, 1fr);
@@ -812,7 +900,7 @@
     flex-shrink: 0;
   }
   .workspace-header .brand-wordmark {
-    font-size: 23px;
+    font-size: 26px;
   }
   .workspace-header .brand-logo img {
     width: 29px;
@@ -829,7 +917,7 @@
   }
   .workspace-signout {
     padding-left: 10px;
-    font-size: 10px;
+    font-size: 12px;
   }
   .workspace-signout svg {
     display: none;
@@ -849,43 +937,60 @@
   .workspace-collapse {
     display: none;
   }
-  .workspace-shell nav {
+  .workspace-shell #workspace-navigation {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 3px 5px;
     overflow: visible;
+    margin-left: 0;
+    padding-left: 0;
+  }
+  .workspace-nav-group > button {
+    white-space: normal;
   }
   .workspace-nav-group {
     display: contents;
+  }
+  .workspace-section-navigation {
+    grid-column: 1 / -1;
+    order: 1;
+    margin: 3px 0 0;
+    padding: 7px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--soft);
   }
   .workspace-nav-label,
   .workspace-nav-count {
     display: none;
   }
-  .workspace-shell nav button {
+  .workspace-shell .workspace-nav-group > button {
     justify-content: center;
     gap: 7px;
     padding: 9px 6px;
     margin: 0;
     min-height: 39px;
   }
-  .workspace-shell nav button span {
-    font-size: 11px;
+  .workspace-nav-group > button span {
+    font-size: 13px;
   }
-  .workspace-shell nav button svg {
+  .workspace-nav-group > button svg {
     width: 16px;
     height: 16px;
   }
   .workspace-shell.is-collapsed .workspace-nav-text {
     display: inline;
   }
-  .workspace-banner {
-    padding: 0 16px;
-    height: 37px;
-    font-size: 10px;
-  }
-  .workspace-banner small {
+  .workspace-shell .workspace-sidebar::before,
+  .workspace-nav-group > button.active::before {
     display: none;
+  }
+  .workspace-nav-group > button.active::after {
+    left: 10px;
+    right: 10px;
+    top: auto;
+    bottom: 0;
+    width: auto;
+    height: 2px;
   }
   .workspace-shell .content {
     padding: 22px 15px 15px;
@@ -894,10 +999,10 @@
     margin-bottom: 20px;
   }
   .workspace-shell .page-heading h1 {
-    font-size: 22px;
+    font-size: 25px;
   }
   .workspace-shell .page-heading .muted {
-    font-size: 11px;
+    font-size: 13px;
   }
   .workspace-shell .reference-dashboard {
     gap: 17px;
@@ -910,7 +1015,7 @@
     gap: 9px;
   }
   .quick-start-intro h2 {
-    font-size: 15px;
+    font-size: 17px;
   }
   .quick-card {
     grid-template-columns: 96px minmax(0, 1fr);
@@ -922,14 +1027,14 @@
     padding: 13px 11px;
   }
   .quick-card h3 {
-    font-size: 12px;
+    font-size: 14px;
   }
   .quick-card p {
-    font-size: 10px;
+    font-size: 12px;
   }
   .quick-card-tag,
   .quick-card-link {
-    font-size: 9px;
+    font-size: 11px;
   }
   .art-float {
     display: none;
@@ -956,7 +1061,7 @@
     width: 12px;
   }
   .art-ledger > span {
-    font-size: 8px;
+    font-size: 10px;
   }
   .art-seal {
     right: 7px;
@@ -995,10 +1100,10 @@
     gap: 10px;
   }
   .workspace-shell .dashboard-tools > span {
-    font-size: 10px;
+    font-size: 12px;
   }
   .workspace-shell .dashboard-tools button {
-    font-size: 10px;
+    font-size: 12px;
   }
   .workspace-shell .dashboard-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1034,7 +1139,15 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .quick-card {
+  .quick-card,
+  .app-shell.workspace-shell,
+  .workspace-shell .workspace-sidebar,
+  .workspace-collapse svg,
+  .workspace-selector > div,
+  .workspace-nav-label,
+  .workspace-nav-text,
+  .workspace-nav-count,
+  .workspace-scope {
     transition: none;
   }
 }
@@ -1044,6 +1157,6 @@
     height: 150px;
   }
   .workspace-shell .schedule-chart .chart-label {
-    font-size: 20px;
+    font-size: 22px;
   }
 }

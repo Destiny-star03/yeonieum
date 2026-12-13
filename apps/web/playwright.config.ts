@@ -25,6 +25,8 @@ export default defineConfig({
       url: `http://127.0.0.1:${apiPort}/api/health`,
       env: {
         YEONIEUM_EXTERNAL_SYNC: "0",
+        // Deterministic runs: no local Gemma 4 even if Ollama is running on this PC.
+        YEONIEUM_AI: "0",
         YEONIEUM_WEB_PORT: webPort,
         YEONIEUM_DB_PATH: join(
           root,

@@ -1,7 +1,22 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "../../shared/api";
-import type { LibraryFolder, LibraryOptions } from "./api";
+import type { FolderColor, LibraryFolder, LibraryOptions } from "./api";
 
+export const folderColors: [FolderColor, string][] = [
+  ["red", "빨강"],
+  ["orange", "주황"],
+  ["yellow", "노랑"],
+  ["green", "초록"],
+  ["blue", "파랑"],
+  ["indigo", "남색"],
+  ["violet", "보라"],
+];
+
+/**
+ * A new folder is made where you are: inside the open folder, in the open organization,
+ * or, on the year page (no organization open), in every organization at once.
+ * Only the name and color are asked.
+ */
 export default function FolderDialog({
   options,
   year,
@@ -13,6 +28,7 @@ export default function FolderDialog({
 }: {
   options: LibraryOptions;
   year: number;
+  /** The open organization; empty on the year page. */
   org: string;
   audience: "private" | "organization";
   parent: LibraryFolder | null;
@@ -21,20 +37,21 @@ export default function FolderDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState("");
-  const [selectedOrg, setSelectedOrg] = useState(
-    org || options.units[0]?.org_id || "",
-  );
-  const [selectedYear, setSelectedYear] = useState(year);
-  const [sharing, setSharing] = useState(audience);
+  const [color, setColor] = useState<FolderColor>("blue");
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [saved, setSaved] = useState<LibraryFolder | null>(null);
-  const canShare = options.units.some(
-    (unit) =>
-      unit.org_id === selectedOrg &&
-      unit.audiences.some((choice) => choice.key === "organization"),
+  // A private folder always belongs to one organization, so "everywhere" is shared only.
+  const everywhere = !org && !parent && audience !== "private";
+  const organizations = options.organizations.filter((o) =>
+    options.units.some((u) => u.org_id === o.id),
   );
-  const effectiveSharing = canShare ? sharing : "private";
+  const orgName = options.organizations.find((o) => o.id === org)?.name || "";
+  const where = parent
+    ? `‘${parent.name}’ 안에 만듭니다.`
+    : everywhere
+      ? `${year}년의 모든 단체(${organizations.length}개)에 함께 만듭니다. 연도 화면에는 폴더 하나로 보이고, 각 단체의 자료는 그 단체 사람만 봅니다.`
+      : `${year}년 ${orgName} · ${audience === "private" ? "개인 보관" : "단체 공유"}에 만듭니다.`;
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
@@ -44,19 +61,38 @@ export default function FolderDialog({
     setError("");
     let folder = saved;
     try {
-      if (!folder) {
+      if (!folder && everywhere) {
         const data = {
           name,
-          org_id: selectedOrg,
-          academic_year: selectedYear,
-          audience: effectiveSharing,
+          academic_year: year,
+          audience: "organization" as const,
+          color,
+        };
+        const result = await api<{
+          folders: { id: string; org_id: string }[];
+        }>("/documents/folders/all", data);
+        folder = {
+          ...data,
+          ...result.folders[0],
+          parent_id: null,
+          created_by: "",
+          can_remove: true,
+        };
+        setSaved(folder);
+      } else if (!folder) {
+        const data = {
+          name,
+          org_id: parent?.org_id || org,
+          academic_year: parent?.academic_year || year,
+          audience: parent?.audience || audience,
           parent_id: parent?.id || null,
+          color,
         };
         const result = await api<{ id: string }>("/documents/folders", data);
-        folder = { ...data, id: result.id, created_by: "" };
+        folder = { ...data, id: result.id, created_by: "", can_remove: true };
         setSaved(folder);
       }
-      await onSaved(folder);
+      await onSaved(folder!);
       onClose();
     } catch (e) {
       setError(
@@ -77,7 +113,6 @@ export default function FolderDialog({
       }}
     >
       <form onSubmit={submit}>
-        <span className="library-kicker">A PLACE FOR OUR RECORDS</span>
         <h2 id="folder-dialog-title">새 폴더 만들기</h2>
         <fieldset
           className="library-upload-fields"
@@ -94,55 +129,25 @@ export default function FolderDialog({
               placeholder="예: 정기 회의, 행사 준비"
             />
           </label>
-          <div className="library-field-grid">
-            <label>
-              보관 연도
-              <input
-                type="number"
-                required
-                min={1900}
-                max={2200}
-                disabled={Boolean(parent)}
-                value={selectedYear}
-                onChange={(e) => setSelectedYear(Number(e.target.value))}
-              />
-            </label>
-            <label>
-              보관 단체
-              <select
-                required
-                disabled={Boolean(parent)}
-                value={selectedOrg}
-                onChange={(e) => setSelectedOrg(e.target.value)}
-              >
-                {options.organizations
-                  .filter((o) => options.units.some((u) => u.org_id === o.id))
-                  .map((o) => (
-                    <option value={o.id} key={o.id}>
-                      {o.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          </div>
-          <label>
-            폴더 공개 범위
-            <select
-              disabled={Boolean(parent)}
-              value={effectiveSharing}
-              onChange={(e) => setSharing(e.target.value as typeof sharing)}
-            >
-              <option value="private">개인 보관 · 나만 보기</option>
-              {canShare && (
-                <option value="organization">단체 공유 · 단체 담당자</option>
-              )}
-            </select>
-          </label>
-          <p className="form-note">
-            {parent
-              ? `‘${parent.name}’ 안에 만듭니다. 상위 폴더의 연도·단체·공유 방식을 따릅니다.`
-              : "연도와 단체 아래에 만듭니다. 이 폴더 안의 파일과 하위 폴더도 같은 공개 범위를 따릅니다."}
-          </p>
+          <fieldset className="library-folder-colors">
+            <legend>폴더 색</legend>
+            <div>
+              {folderColors.map(([value, label]) => (
+                <label key={value} title={label} data-folder-color={value}>
+                  <input
+                    type="radio"
+                    name="folder-color"
+                    value={value}
+                    aria-label={label}
+                    checked={color === value}
+                    onChange={() => setColor(value)}
+                  />
+                  <span aria-hidden="true" />
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <p className="form-note">{where}</p>
         </fieldset>
         {error && (
           <p className="error" role="alert">
@@ -153,7 +158,10 @@ export default function FolderDialog({
           <button type="button" disabled={busy} onClick={onClose}>
             취소
           </button>
-          <button className="primary" disabled={busy || !selectedOrg}>
+          <button
+            className="primary"
+            disabled={busy || (!everywhere && !org && !parent)}
+          >
             {busy ? "만드는 중…" : saved ? "결과 다시 확인" : "폴더 만들기"}
           </button>
         </div>

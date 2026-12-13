@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import InvitationAcceptance from "./features/access/InvitationAcceptance";
 import Portal from "./features/access/Portal";
+import { installDetailsDismiss } from "./shared/dismiss";
 import "./style.css";
 import "./features/workspace/workspace.css";
 function Entry() {
@@ -19,6 +20,7 @@ function Entry() {
     <Portal />
   );
 }
+installDetailsDismiss();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Entry />

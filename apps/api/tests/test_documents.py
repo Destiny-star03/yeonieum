@@ -72,6 +72,56 @@ def detail(client, ident):
     return response.json()
 
 
+def test_trashed_file_can_be_deleted_for_good_and_its_contents_are_removed(library):
+    client, path, _, _ = library
+    ident = upload(client, content=b"synthetic purge")
+    kept = upload(client, content=b"synthetic keep")
+    files = path.parent / "library-files"
+    assert len(list(files.glob("*"))) == 2
+    client.post(f"/api/documents/{ident}/favorite", json={"favorite": True})
+    endpoint = f"/api/documents/{ident}/purge"
+    # Only from the trash, by someone who may manage it, at the current revision.
+    assert client.post(endpoint, json={"expected_revision": 1}).status_code == 409
+    assert client.post(f"/api/documents/{ident}/trash", json={"expected_revision": 1}).status_code == 200
+    sign_in(client, "student-rep")
+    assert client.post(endpoint, json={"expected_revision": 2}).status_code == 404
+    sign_in(client)
+    assert client.post(endpoint, json={"expected_revision": 1}).status_code == 409
+    assert client.post(endpoint, json={"expected_revision": 2}).json() == {"ok": True}
+    # Gone everywhere: detail, trash, restore, download; the other file is untouched.
+    assert client.get(f"/api/documents/{ident}").status_code == 404
+    assert client.get("/api/documents?trash=true").json()["total"] == 0
+    assert client.post(f"/api/documents/{ident}/restore", json={"expected_revision": 3}).status_code == 404
+    assert client.get(f"/api/documents/{ident}/versions/1/download").status_code == 404
+    assert client.get(f"/api/documents/{kept}/versions/1/download").content == b"synthetic keep"
+    assert len(list(files.glob("*"))) == 1
+    with connect(path) as conn:
+        assert conn.execute("SELECT count(*) FROM document_favorites").fetchone()[0] == 0
+        assert conn.execute(
+            "SELECT 1 FROM audit WHERE action='document.purged' AND target_id=?", (ident,)
+        ).fetchone()
+
+
+def test_empty_trash_deletes_only_what_this_person_may_manage(library):
+    client, path, _, _ = library
+    mine = [upload(client, content=f"synthetic {n}".encode()) for n in range(3)]
+    sign_in(client, "student-vice")
+    others = upload(client, content=b"synthetic private", metadata=metadata(audience="private"))
+    client.post(f"/api/documents/{others}/trash", json={"expected_revision": 1})
+    sign_in(client)
+    for ident in mine[:2]:
+        client.post(f"/api/documents/{ident}/trash", json={"expected_revision": 1})
+    assert client.post("/api/documents/trash/empty").json() == {"purged": 2}
+    assert client.get("/api/documents?trash=true").json()["total"] == 0
+    # Files outside the trash and someone else's private trash stay.
+    assert client.get(f"/api/documents/{mine[2]}/versions/1/download").content == b"synthetic 2"
+    sign_in(client, "student-vice")
+    assert [r["id"] for r in client.get("/api/documents?trash=true").json()["items"]] == [others]
+    assert len(list((path.parent / "library-files").glob("*"))) == 2
+    assert client.post("/api/documents/trash/empty").json() == {"purged": 1}
+    assert client.post("/api/documents/trash/empty").json() == {"purged": 0}
+
+
 def test_upload_version_restore_download_and_restart(library):
     client, path, _, app = library
     ident = upload(client)
@@ -340,25 +390,30 @@ def test_prepared_upload_rechecks_role_at_completion(library):
     assert client.get("/api/documents").json()["total"] == 0
 
 
-def test_staff_requires_explicit_scope_and_removal_does_not_revive_it(library):
-    client, _, _, _ = library
+def live_organizations(path):
+    with connect(path) as conn:
+        return {r[0] for r in conn.execute("SELECT id FROM units WHERE kind='organization' AND active=1")}
+
+
+def test_teacher_manages_every_live_organization_but_never_private_files(library):
+    client, path, _, _ = library
     ident = upload(client)
+    private = upload(client, metadata=metadata(audience="private", title="개인 가상 메모"))
     sign_in(client, "staff-demo")
-    assert client.get(f"/api/documents/{ident}").status_code == 404
-    assert client.get("/api/documents/options").json()["units"] == []
-    assert (
-        client.post("/api/documents/staff-scopes", json={"unit_id": "council", "enabled": True}).status_code
-        == 200
-    )
-    assert client.get(f"/api/documents/{ident}").status_code == 200
-    assert (
-        client.post("/api/documents/staff-scopes", json={"unit_id": "council", "enabled": False}).status_code
-        == 200
-    )
-    assert client.get(f"/api/documents/{ident}").status_code == 404
-    client.post("/api/documents/staff-scopes", json={"unit_id": "council", "enabled": True})
+    assert detail(client, ident)["can_manage"]
+    assert client.get(f"/api/documents/{private}").status_code == 404
+    assert client.get("/api/documents/staff-scopes").status_code == 404
+
+    def organizations():
+        return {u["org_id"] for u in client.get("/api/documents/options").json()["units"]}
+
+    assert organizations() == live_organizations(path)
+    # A new organization joins at once and a removed one (with its files) drops out.
+    added = client.post("/api/organizations", json={"name": "가상 새 단체"})
+    assert added.status_code == 201, added.text
+    assert organizations() == live_organizations(path) and len(organizations()) == 6
     client.post("/api/organizations/council/remove", json={"confirmation": "삭제하겠습니다"})
-    client.post("/api/organizations", json={"name": "학과협의회"})
+    assert "council" not in organizations()
     assert client.get(f"/api/documents/{ident}").status_code == 404
 
 
@@ -459,7 +514,6 @@ def test_account_and_unit_removal_preserve_documents_for_successor(library):
     ident = upload(client)
     sign_in(client, "staff-demo")
     assert client.post("/api/users/chair/remove", json={"confirmation": "제거하겠습니다"}).status_code == 200
-    client.post("/api/documents/staff-scopes", json={"unit_id": "council", "enabled": True})
     assert detail(client, ident)["title"] == "가상 회의록"
     assert client.post("/api/units/software/remove", json={"confirmed": True}).status_code == 200
     assert client.get(f"/api/documents/{ident}").status_code == 404
@@ -503,10 +557,6 @@ def test_reader_cannot_mutate_or_choose_another_department_audience(library):
     assert detail(client, ident)["can_manage"] is False
     assert client.post(f"/api/documents/{ident}/trash", json={"expected_revision": 1}).status_code == 404
     assert prepare(client, metadata=metadata(audience="department:mechanical")).status_code == 403
-    assert (
-        client.post("/api/documents/staff-scopes", json={"unit_id": "council", "enabled": True}).status_code
-        == 403
-    )
 
 
 def create_folder(client, **changes):
@@ -535,8 +585,6 @@ def test_personal_file_and_folder_are_owner_only_even_for_leader_and_teacher(lib
     assert detail(client, ident)["can_manage"]
     for name in ("student-chair", "student-rep", "staff-demo", "student-other"):
         sign_in(client, name)
-        if name == "staff-demo":
-            client.post("/api/documents/staff-scopes", json={"unit_id": "council", "enabled": True})
         assert client.get("/api/documents?q=private").json() == {"items": [], "total": 0}
         assert 2018 not in client.get("/api/documents/options").json()["years"]
         assert (
@@ -577,12 +625,173 @@ def test_organization_share_is_explicit_and_revoked_roles_cannot_read(library):
     sign_in(client, "student-other")
     assert client.get(f"/api/documents/{shared}").status_code == 404
     sign_in(client, "staff-demo")
-    assert client.get(f"/api/documents/{shared}").status_code == 404
-    client.post("/api/documents/staff-scopes", json={"unit_id": "council", "enabled": True})
     assert detail(client, shared)
     client.post("/api/assignments/rep-role/revoke", json={"reason": "가상 종료"})
     sign_in(client, "student-rep")
     assert client.get(f"/api/documents/{shared}/versions/1/download").status_code == 404
+
+
+def test_teacher_shares_council_folder_and_file_with_current_chair_and_department_head(library):
+    client, _, _, _ = library
+    sign_in(client, "staff-demo")
+    folder = create_folder(client, color="violet")
+    shared = upload(client, metadata=metadata(unit_id="council", audience="organization", folder_id=folder))
+    for account in ("student-chair", "student-head"):
+        sign_in(client, account)
+        options = client.get("/api/documents/options").json()
+        assert next(item for item in options["organizations"] if item["id"] == "council")["can_read_shared"]
+        directory = client.get("/api/documents/folders?academic_year=2026&org_id=council").json()
+        assert [(f["id"], f["color"]) for f in directory] == [(folder, "violet")]
+        listing = client.get("/api/documents?academic_year=2026&org_id=council&audience=organization").json()
+        assert [row["id"] for row in listing["items"]] == [shared]
+        assert client.get(f"/api/documents/{shared}/versions/1/download").content == b"synthetic v1"
+    sign_in(client, "student-other")
+    assert client.get(f"/api/documents/{shared}").status_code == 404
+
+
+def test_remove_folder_reparents_files_and_children_without_changing_access(library):
+    client, path, _, _ = library
+    parent = create_folder(client, name="상위 분류")
+    removed = create_folder(client, parent_id=parent, name="삭제할 분류")
+    child = create_folder(client, parent_id=removed, name="남길 분류", color="green")
+    shared = upload(client, metadata=metadata(audience="organization", folder_id=removed))
+    sign_in(client, "student-head")
+    endpoint = f"/api/documents/folders/{removed}/remove"
+    assert client.post(endpoint, json={}).status_code == 403
+    sign_in(client, "staff-demo")
+    assert client.post(endpoint, json={}).json() == {"parent_id": parent}
+    assert client.post(endpoint, json={}).status_code == 404
+    listing = client.get("/api/documents/folders?academic_year=2026&org_id=council").json()
+    assert {f["id"]: (f["parent_id"], f["color"]) for f in listing} == {
+        parent: (None, "blue"),
+        child: (parent, "green"),
+    }
+    row = detail(client, shared)
+    assert (row["folder_id"], row["revision"], row["audience"]) == (parent, 2, "organization")
+    assert client.get(f"/api/documents/{shared}/versions/1/download").content == b"synthetic v1"
+    with connect(path) as conn:
+        assert conn.execute(
+            "SELECT 1 FROM audit WHERE action='document.folder-removed' AND target_id=?", (removed,)
+        ).fetchone()
+
+
+def test_folder_for_every_organization_is_one_per_organization_and_all_or_nothing(library):
+    client, path, _, _ = library
+    sign_in(client, "staff-demo")
+    data = {"academic_year": 2026, "audience": "organization", "name": "가상 연간 보고", "color": "green"}
+    made = client.post("/api/documents/folders/all", json=data)
+    assert made.status_code == 201, made.text
+    assert {f["org_id"] for f in made.json()["folders"]} == live_organizations(path)
+    listing = client.get("/api/documents/folders?academic_year=2026").json()
+    assert sorted((f["org_id"], f["name"], f["color"]) for f in listing) == sorted(
+        (org, "가상 연간 보고", "green") for org in live_organizations(path)
+    )
+    # Each copy belongs to its own organization only.
+    sign_in(client, "student-other")
+    assert [f["org_id"] for f in client.get("/api/documents/folders?academic_year=2026").json()] == ["student"]
+    # A clash in any organization creates nothing anywhere.
+    sign_in(client, "staff-demo")
+    create_folder(client, org_id="clubs", name="가상 중복")
+    clash = client.post("/api/documents/folders/all", json={**data, "name": "가상 중복"})
+    assert clash.status_code == 409 and "연합동아리" in clash.json()["detail"]
+    names = [f["name"] for f in client.get("/api/documents/folders?academic_year=2026").json()]
+    assert names.count("가상 중복") == 1
+    # A student only reaches the organizations they belong to.
+    sign_in(client, "student-other")
+    mine = client.post("/api/documents/folders/all", json={**data, "name": "가상 학생 폴더"})
+    assert [f["org_id"] for f in mine.json()["folders"]] == ["student"]
+
+
+def test_year_folder_name_lists_every_organization_and_takes_any_shared_file(library):
+    client, path, _, _ = library
+    sign_in(client, "staff-demo")
+    data = {"academic_year": 2026, "audience": "organization", "name": "가상 정기총회", "color": "red"}
+    assert client.post("/api/documents/folders/all", json=data).status_code == 201
+    council_file = upload(client, metadata=metadata(unit_id="council", audience="council-officers"))
+    student_file = upload(client, metadata=metadata(unit_id="student", audience="organization"))
+    private_file = upload(client, metadata=metadata(unit_id="student", audience="private"))
+    for ident in (council_file, student_file):
+        moved = client.post(
+            f"/api/documents/{ident}/move-into", json={"name": "가상 정기총회", "expected_revision": 1}
+        )
+        assert moved.status_code == 200, moved.text
+        row = detail(client, ident)
+        folder = next(
+            f for f in client.get("/api/documents/folders?academic_year=2026").json() if f["id"] == row["folder_id"]
+        )
+        # It lands in its own organization's folder of that name and keeps its readers.
+        assert (folder["org_id"], folder["name"]) == (row["org_id"], "가상 정기총회")
+    assert detail(client, council_file)["audience"] == "council-officers"
+    assert (
+        client.post(
+            f"/api/documents/{private_file}/move-into", json={"name": "가상 정기총회", "expected_revision": 1}
+        ).status_code
+        == 422
+    )
+    grouped = client.get("/api/documents?academic_year=2026&folder_group=가상 정기총회").json()
+    assert {r["id"] for r in grouped["items"]} == {council_file, student_file}
+    # A file whose organization has no such folder yet gets one made there.
+    client.post("/api/documents/folders/all", json={**data, "name": "가상 새 이름"})
+    with connect(path) as conn:
+        conn.execute("DELETE FROM document_folders WHERE name='가상 새 이름' AND org_id='student'")
+    revision = detail(client, student_file)["revision"]
+    made = client.post(
+        f"/api/documents/{student_file}/move-into",
+        json={"name": "가상 새 이름", "color": "green", "expected_revision": revision},
+    ).json()
+    folders = client.get("/api/documents/folders?academic_year=2026&org_id=student").json()
+    assert next(f for f in folders if f["id"] == made["folder_id"])["color"] == "green"
+    # Members of an organization see only their own part of a group.
+    sign_in(client, "student-other")
+    mine = client.get("/api/documents?academic_year=2026&folder_group=가상 새 이름").json()
+    assert {r["id"] for r in mine["items"]} == {student_file}
+    assert client.get("/api/documents?academic_year=2026&folder_group=가상 정기총회").json()["items"] == []
+
+
+def test_folder_color_can_change_later_by_those_who_may_remove_it(library):
+    client, path, _, _ = library
+    shared = create_folder(client, name="색 바꿀 공유 폴더")
+    private = create_folder(client, audience="private", name="색 바꿀 개인 폴더")
+    endpoint = f"/api/documents/folders/{shared}/color"
+    assert client.post(endpoint, json={"color": "green"}).json() == {"id": shared, "color": "green"}
+    assert client.post(endpoint, json={"color": "pink"}).status_code == 422
+    assert client.post(endpoint, json={"color": "green", "name": "x"}).status_code == 422
+    listing = client.get("/api/documents/folders?academic_year=2026&org_id=council").json()
+    assert next(f for f in listing if f["id"] == shared)["color"] == "green"
+    # Same rule as removal: a member who did not create the shared folder cannot repaint it,
+    # and nobody else even sees a private one.
+    sign_in(client, "student-head")
+    assert client.post(endpoint, json={"color": "red"}).status_code == 403
+    assert client.post(f"/api/documents/folders/{private}/color", json={"color": "red"}).status_code == 404
+    with connect(path) as conn:
+        detail_json = conn.execute(
+            "SELECT detail FROM audit WHERE action='document.folder-recolored' AND target_id=?", (shared,)
+        ).fetchone()[0]
+        assert "blue" in detail_json and "green" in detail_json
+
+
+def test_folder_removal_conflict_is_atomic_and_private_folders_stay_owner_only(library):
+    client, _, _, _ = library
+    removed = create_folder(client, audience="private")
+    child = create_folder(client, audience="private", parent_id=removed, name="같은 이름")
+    create_folder(client, audience="private", name="같은 이름")
+    endpoint = f"/api/documents/folders/{removed}/remove"
+    assert client.post(endpoint, json={}).status_code == 409
+    listing = client.get("/api/documents/folders?academic_year=2026&audience=private").json()
+    assert next(f for f in listing if f["id"] == child)["parent_id"] == removed
+    sign_in(client, "staff-demo")
+    assert client.post(endpoint, json={}).status_code == 404
+
+
+def test_shared_folder_author_cannot_relocate_documents_outside_management_scope(library):
+    client, _, _, _ = library
+    sign_in(client, "student-head")
+    folder = create_folder(client)
+    sign_in(client, "student-vice")
+    shared = upload(client, metadata=metadata(audience="organization", folder_id=folder))
+    sign_in(client, "student-head")
+    assert client.post(f"/api/documents/folders/{folder}/remove", json={}).status_code == 403
+    assert detail(client, shared)["folder_id"] == folder
 
 
 def test_nested_folder_inherits_year_org_visibility_and_preserves_files(library):
@@ -651,21 +860,20 @@ def test_managers_move_shared_files_atomically_without_changing_versions_or_audi
         ).status_code
         == 404
     )
+    # A narrower share (here the legacy "해당 담당 범위", like a council-officer share) may go
+    # into a shared folder and keeps its own readers.
     legacy = upload(client)
-    assert not detail(client, legacy)["can_move"]
+    assert detail(client, legacy)["can_move"]
     assert (
         client.post(
             f"/api/documents/{legacy}/move", json={"folder_id": child, "expected_revision": 1}
         ).status_code
-        == 403
+        == 200
     )
+    assert (detail(client, legacy)["folder_id"], detail(client, legacy)["audience"]) == (child, "unit")
     assert detail(client, source) == before
 
     sign_in(client, "staff-demo")
-    assert client.post(endpoint, json={"folder_id": child, "expected_revision": 1}).status_code == 404
-    for org in ("council", "student"):
-        response = client.post("/api/documents/staff-scopes", json={"unit_id": org, "enabled": True})
-        assert response.is_success
     wrong_org = create_folder(client, org_id="student")
     assert client.post(endpoint, json={"folder_id": wrong_org, "expected_revision": 1}).status_code == 422
     assert client.post(endpoint, json={"folder_id": child, "expected_revision": 1}).status_code == 200
@@ -680,7 +888,12 @@ def test_managers_move_shared_files_atomically_without_changing_versions_or_audi
         assert after[key] == before[key]
     assert client.get(f"/api/documents/{source}/versions/1/download").content == b"synthetic v1"
     with connect(path) as conn:
-        assert conn.execute("SELECT count(*) FROM audit WHERE action='document.moved'").fetchone()[0] == 3
+        assert (
+            conn.execute(
+                "SELECT count(*) FROM audit WHERE action='document.moved' AND target_id=?", (source,)
+            ).fetchone()[0]
+            == 3
+        )
 
     from yeonieum.modules.documents import router
 
@@ -765,8 +978,11 @@ def test_folder_failure_is_atomic_and_legacy_database_gains_only_nullable_locati
     def fail(*args):
         raise RuntimeError("synthetic failure")
 
-    monkeypatch.setattr(folders, "audit", fail)
-    with TestClient(app, headers=ORIGIN, raise_server_exceptions=False) as failing:
+    with (
+        monkeypatch.context() as patch,
+        TestClient(app, headers=ORIGIN, raise_server_exceptions=False) as failing,
+    ):
+        patch.setattr(folders, "audit", fail)
         sign_in(failing)
         assert (
             failing.post(
@@ -782,10 +998,16 @@ def test_folder_failure_is_atomic_and_legacy_database_gains_only_nullable_locati
         )
     with connect(path) as conn:
         assert conn.execute("SELECT count(*) FROM document_folders").fetchone()[0] == 0
+    folder = create_folder(client, name="기존 파란 폴더")
+    with connect(path) as conn:
         conn.execute("ALTER TABLE documents DROP COLUMN folder_id")
+        conn.execute("ALTER TABLE document_folders DROP COLUMN color")
     with connect(path) as conn:
         row = conn.execute("SELECT * FROM documents WHERE id=?", (ident,)).fetchone()
         assert row["folder_id"] is None and row["audience"] == "unit"
+        assert (
+            conn.execute("SELECT color FROM document_folders WHERE id=?", (folder,)).fetchone()[0] == "blue"
+        )
         assert conn.execute("SELECT count(*) FROM document_versions").fetchone()[0] == 1
     assert client.get(f"/api/documents/{ident}/versions/1/download").content == b"synthetic v1"
 

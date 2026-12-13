@@ -2,10 +2,12 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useCallback,
   useState,
   type DragEvent,
   type MouseEvent,
 } from "react";
+import { useDismiss } from "../../shared/dismiss";
 import {
   api,
   eventCalendars,
@@ -50,6 +52,7 @@ import {
   overlapsDay,
   moveMonth,
   shiftDay,
+  setToneOrder,
   tone,
   visibleDayRange,
   weekOffset,
@@ -175,6 +178,9 @@ export default function CalendarWorkspace({
   const [reminders, setReminders] = useState<Reminder[]>([]),
     [remindersOpen, setRemindersOpen] = useState(false),
     [reminderError, setReminderError] = useState("");
+  const reminderBox = useRef<HTMLDivElement>(null);
+  const closeReminders = useCallback(() => setRemindersOpen(false), []);
+  useDismiss(reminderBox, remindersOpen, closeReminders);
   const [commands, setCommands] = useState(false),
     [jump, setJump] = useState(false),
     [jumpDay, setJumpDay] = useState(today);
@@ -413,6 +419,7 @@ export default function CalendarWorkspace({
       units.map((u) => [u.org_id, { id: u.org_id, name: u.org_name }]),
     ).values(),
   );
+  setToneOrder(orgs.map((org) => org.id));
   const preview: DisplayedCalendarEvent | null = pendingRepeat && {
     ...pendingRepeat.event,
     starts_at: new Date(pendingRepeat.starts).toISOString(),
@@ -970,7 +977,6 @@ export default function CalendarWorkspace({
     >
       <header className="calendar-header">
         <div className="calendar-title">
-          <span className="calendar-eyebrow">OUR SHARED DAYS</span>
           <h2 id="calendar-heading">우리의 일정</h2>
         </div>
         <div className="cal-header-tools">
@@ -1106,7 +1112,7 @@ export default function CalendarWorkspace({
                 <option value="week">주</option>
                 <option value="month">월</option>
               </select>
-              <details className="cal-view-settings">
+              <details className="cal-view-settings" data-dismiss>
                 <summary aria-label="캘린더 보기 설정">⚙</summary>
                 <div>
                   <label>
@@ -1178,7 +1184,7 @@ export default function CalendarWorkspace({
               >
                 ⌕
               </button>
-              <div className="cal-reminder-container">
+              <div className="cal-reminder-container" ref={reminderBox}>
                 <button
                   className="cal-tool-button"
                   aria-label={`리마인더 ${reminders.length}개`}
@@ -1187,8 +1193,21 @@ export default function CalendarWorkspace({
                   ♧{reminders.length > 0 && <b>{reminders.length}</b>}
                 </button>
                 {remindersOpen && (
-                  <section className="cal-reminder-popover">
-                    <h3>리마인더</h3>
+                  <section
+                    className="cal-reminder-popover"
+                    aria-label="리마인더"
+                  >
+                    <div className="cal-popover-heading">
+                      <h3>리마인더</h3>
+                      <button
+                        type="button"
+                        className="cal-popover-close"
+                        aria-label="리마인더 닫기"
+                        onClick={() => setRemindersOpen(false)}
+                      >
+                        ✕
+                      </button>
+                    </div>
                     {reminderError && (
                       <p className="error" role="alert">
                         {reminderError}
@@ -1197,7 +1216,12 @@ export default function CalendarWorkspace({
                     {!reminders.length && <p>현재 리마인더가 없습니다.</p>}
                     {reminders.map((r) => (
                       <div key={`${eventKey(r.event)}-${r.minutes}`}>
-                        <button onClick={() => void open(r.event)}>
+                        <button
+                          onClick={() => {
+                            setRemindersOpen(false);
+                            void open(r.event);
+                          }}
+                        >
                           <strong>{r.event.title}</strong>
                           <small>
                             {r.minutes === 0

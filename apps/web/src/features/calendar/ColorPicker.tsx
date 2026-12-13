@@ -212,7 +212,7 @@ export default function ColorPicker({
           aria-hidden="true"
         />
         <span>{selectionLabel}</span>
-        <span aria-hidden="true">⌄</span>
+        <span aria-hidden="true">▼</span>
       </button>
       {open && !disabled && (
         <PickerPopover
@@ -313,7 +313,7 @@ export default function ColorPicker({
                   <i
                     style={{
                       background: c.hex,
-                      color: c.value === "ink" ? "#fffdf9" : "#1f1d1b",
+                      color: c.value === "ink" ? "#ffffff" : "#1b2733",
                     }}
                     aria-hidden="true"
                   >

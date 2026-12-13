@@ -33,21 +33,21 @@ def copy_snapshot(database, destination):
         files = destination / "prototype-files"
         files.mkdir()
         for row in versions:
-            path = store.verified(row)
-            if not (files / row["storage_key"]).exists():
-                shutil.copyfile(path, files / row["storage_key"])
+            with store.verified(row) as path:
+                if not (files / row["storage_key"]).exists():
+                    shutil.copyfile(path, files / row["storage_key"])
         # Recheck the copied bytes too; a concurrent external file edit is an error.
         for row in versions:
-            FileStore(files).verified(row)
+            FileStore.verify(files / row["storage_key"], row)
         evidence_store = FileStore(database.parent / f"{database.stem}-evidence")
         evidence_files = destination / "prototype-evidence"
         evidence_files.mkdir()
         for row in evidence:
-            path = evidence_store.verified(row)
-            if not (evidence_files / row["storage_key"]).exists():
-                shutil.copyfile(path, evidence_files / row["storage_key"])
+            with evidence_store.verified(row) as path:
+                if not (evidence_files / row["storage_key"]).exists():
+                    shutil.copyfile(path, evidence_files / row["storage_key"])
         for row in evidence:
-            FileStore(evidence_files).verified(row)
+            FileStore.verify(evidence_files / row["storage_key"], row)
         (destination / "backup.json").write_text(
             json.dumps(
                 {"format": 2, "versions": len(versions), "evidence": len(evidence), "database": target.name}

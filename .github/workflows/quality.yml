@@ -102,3 +102,30 @@ jobs:
         working-directory: apps/web
       - run: npm run test:e2e
         working-directory: apps/web
+
+  sandbox-images:
+    needs: [repository-checks, git-policy, api-tests, web-checks]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check the sandbox infrastructure and deployment script
+        run: |
+          python -m pip install cfn-lint==1.61.0
+          cfn-lint -t infra/aws-academy/stack.yaml -r us-east-1
+          cfn-lint -t infra/aws-academy/learner-lab/base.yaml infra/aws-academy/learner-lab/compute.yaml -r us-east-1,us-west-2
+          bash -n infra/aws-academy/deploy.sh
+          bash -n infra/aws-academy/package-release.sh
+          python -m py_compile infra/aws-academy/scaling-demo.py infra/aws-academy/scaling-evidence.py
+      - name: Package images and checksums for a manual deployment
+        run: bash infra/aws-academy/package-release.sh release "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: aws-academy-${{ github.sha }}
+          path: release/
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error

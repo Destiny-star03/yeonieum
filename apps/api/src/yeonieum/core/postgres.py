@@ -1,5 +1,6 @@
 """PostgreSQL driver for the application's parameterized SQL and row interface."""
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -44,3 +45,11 @@ class PostgresDatabase:
         if self.password_file is not None:
             options["password"] = self.password_file.read_text(encoding="utf-8-sig").rstrip("\r\n")
         return PostgresConnection.connect(self.conninfo, autocommit=True, row_factory=row_factory, **options)
+
+
+def configured_postgres():
+    conninfo = os.environ.get("YEONIEUM_DATABASE_URL")
+    password_file = os.environ.get("YEONIEUM_POSTGRES_PASSWORD_FILE")
+    if conninfo:
+        return PostgresDatabase(conninfo, Path(password_file) if password_file else None)
+    return None

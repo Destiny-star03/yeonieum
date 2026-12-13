@@ -38,7 +38,7 @@
   margin: 18px 0;
 }
 .handover-list > * {
-  border: 1px solid #e6ded4;
+  border: 1px solid #e8edf2;
   border-radius: 12px;
   padding: 14px;
   text-align: left;
@@ -48,11 +48,11 @@
 }
 .handover-list span,
 .handover-list small {
-  color: #6b625b;
+  color: #586473;
 }
 .handover-list button.active {
-  background: #f7f3ee;
-  border-color: #c9bfb4;
+  background: #f5f7f9;
+  border-color: #d3dae2;
 }
 @media (max-width: 600px) {
   .handover-form {

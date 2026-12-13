@@ -16,10 +16,13 @@ RUN set -eu; \
         "https://github.com/STAIxBWLB/agent-hwp/releases/download/v1.3.1/$archive"; \
     echo "$checksum  /tmp/hwp.tar.gz" | sha256sum -c -; \
     tar -xzf /tmp/hwp.tar.gz --no-same-owner -C /opt/hwp-cli
+RUN curl --fail --show-error --silent --location --output /tmp/rds-global-bundle.pem \
+    https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
 
 FROM python:3.11-slim-trixie
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app/src \
     YEONIEUM_HWP_RENDERER=/opt/hwp-cli/hwp
 WORKDIR /app
 
@@ -29,6 +32,7 @@ RUN apt-get update \
     && install -d -o 10001 -g 10001 -m 0700 /var/lib/yeonieum \
     && touch /var/lib/yeonieum/.volume
 COPY --from=renderer /opt/hwp-cli/ /opt/hwp-cli/
+COPY --from=renderer /tmp/rds-global-bundle.pem /etc/ssl/certs/rds-global-bundle.pem
 COPY requirements-lock.txt .
 RUN pip install --no-cache-dir -r requirements-lock.txt \
     && "$YEONIEUM_HWP_RENDERER" --version
