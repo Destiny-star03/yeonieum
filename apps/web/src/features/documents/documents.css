@@ -863,7 +863,8 @@
 .library-tree-folder[data-drop-state="active"] {
   outline: 2px solid #9cc7e2;
   background: #9cc7e233;
-}.library-folder-card > span:nth-child(2) {
+}
+.library-folder-card > span:nth-child(2) {
   flex: 1;
   min-width: 0;
 }

@@ -314,7 +314,9 @@ test("선생님이 단체별 연간 예산을 설정하고 책임자가 엑셀 �
   await expect(
     monthly.getByRole("row", { name: "5월 14,000원 1건" }),
   ).toBeAttached();
-  await expect(monthly.getByRole("row", { name: "6월 0원 0건" })).toBeAttached();
+  await expect(
+    monthly.getByRole("row", { name: "6월 0원 0건" }),
+  ).toBeAttached();
   await monthly.locator(".finance-monthly-column").nth(4).hover();
   await expect(monthly.locator(".finance-monthly-tip").nth(4)).toHaveText(
     "2025년 5월14,000원 · 1건",

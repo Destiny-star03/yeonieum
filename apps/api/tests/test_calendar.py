@@ -724,7 +724,17 @@ def test_calendar_linking_does_not_grant_document_access(calendar):
         org = conn.execute("SELECT org_id FROM units WHERE id=?", (target,)).fetchone()[0]
         conn.execute(
             "INSERT INTO documents (id,org_id,unit_id,title,description,academic_year,category,folder,event,audience,created_by,created_at,updated_at,current_version) VALUES (?,?,?,?,'',?,'','','',?,?,?,?,1)",
-            (ident, org, target, title, clock[0].year, audience, owner, clock[0].isoformat(), clock[0].isoformat()),
+            (
+                ident,
+                org,
+                target,
+                title,
+                clock[0].year,
+                audience,
+                owner,
+                clock[0].isoformat(),
+                clock[0].isoformat(),
+            ),
         )
     conn.close()
     login(c, "student-rep")

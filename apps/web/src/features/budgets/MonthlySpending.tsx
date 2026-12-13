@@ -128,9 +128,7 @@ export default function MonthlySpending({
         </ol>
       </div>
       <table className="sr-only">
-        <caption>
-          {year}년 월별 사용액
-        </caption>
+        <caption>{year}년 월별 사용액</caption>
         <thead>
           <tr>
             <th scope="col">월</th>

@@ -688,7 +688,9 @@ def test_folder_for_every_organization_is_one_per_organization_and_all_or_nothin
     )
     # Each copy belongs to its own organization only.
     sign_in(client, "student-other")
-    assert [f["org_id"] for f in client.get("/api/documents/folders?academic_year=2026").json()] == ["student"]
+    assert [f["org_id"] for f in client.get("/api/documents/folders?academic_year=2026").json()] == [
+        "student"
+    ]
     # A clash in any organization creates nothing anywhere.
     sign_in(client, "staff-demo")
     create_folder(client, org_id="clubs", name="가상 중복")
@@ -717,7 +719,9 @@ def test_year_folder_name_lists_every_organization_and_takes_any_shared_file(lib
         assert moved.status_code == 200, moved.text
         row = detail(client, ident)
         folder = next(
-            f for f in client.get("/api/documents/folders?academic_year=2026").json() if f["id"] == row["folder_id"]
+            f
+            for f in client.get("/api/documents/folders?academic_year=2026").json()
+            if f["id"] == row["folder_id"]
         )
         # It lands in its own organization's folder of that name and keeps its readers.
         assert (folder["org_id"], folder["name"]) == (row["org_id"], "가상 정기총회")
