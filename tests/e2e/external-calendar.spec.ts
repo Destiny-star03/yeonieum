@@ -1,4 +1,26 @@
+import type { Page } from "@playwright/test";
 import { test, expect, login } from "../../apps/web/tests/browser-fixtures";
+
+/**
+ * Whether one day shows this chip. A day already full of other tests' events keeps only the
+ * first few chips and folds the rest into "N개 더 보기", so look in that list too. The month
+ * grid closes the list whenever it scrolls, so the caller polls this instead of asserting once.
+ */
+async function showsChip(page: Page, name: string, day: string) {
+  const grid = page.locator(".notion-month");
+  if (await grid.getByRole("button", { name, exact: true }).count())
+    return true;
+  const more = grid.locator(`[data-date="${day}"] .cal-month-more`);
+  if (!(await more.count())) return false;
+  await more.click();
+  // The grid may still be scrolling the cell into view, and a scroll closes the list again.
+  const popover = page.locator(".cal-month-popover");
+  await popover.waitFor({ state: "visible", timeout: 2000 }).catch(() => {});
+  if (await popover.getByRole("button", { name, exact: true }).count())
+    return true;
+  await page.keyboard.press("Escape");
+  return false;
+}
 
 function fixture(day: string, title = "가상 공식 학사 일정") {
   const begin = new Date(`${day}T00:00:00+09:00`),
@@ -130,6 +152,9 @@ test("공식 학사일정을 별도 색과 읽기 전용 원본 링크로 표시
 test("공식 원본 변경을 새로 반영하고 갱신 실패에도 마지막 화면 일정을 유지한다", async ({
   page,
 }) => {
+  // Tall enough for the day's bars, as in the test above: by now other tests have filled
+  // today's cell, and a short window folds every chip into "N개 더 보기".
+  await page.setViewportSize({ width: 1600, height: 1100 });
   const day = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Seoul",
     year: "numeric",
@@ -151,12 +176,11 @@ test("공식 원본 변경을 새로 반영하고 갱신 실패에도 마지막 
     exact: true,
   });
   await refresh.click();
-  await expect(
-    page.locator(".notion-month").getByRole("button", {
-      name: `가상 변경 학사 일정 일정 열기 · ${day}`,
-      exact: true,
-    }),
-  ).toBeVisible();
+  const changed = `가상 변경 학사 일정 일정 열기 · ${day}`;
+  await expect
+    .poll(() => showsChip(page, changed, day), { timeout: 20000 })
+    .toBe(true);
+  await page.keyboard.press("Escape"); // close the "더 보기" list if it was opened
   fail = true;
   await refresh.click();
   await expect(
@@ -165,10 +189,7 @@ test("공식 원본 변경을 새로 반영하고 갱신 실패에도 마지막 
       { exact: true },
     ),
   ).toBeVisible();
-  await expect(
-    page.locator(".notion-month").getByRole("button", {
-      name: `가상 변경 학사 일정 일정 열기 · ${day}`,
-      exact: true,
-    }),
-  ).toBeVisible();
+  await expect
+    .poll(() => showsChip(page, changed, day), { timeout: 20000 })
+    .toBe(true);
 });
