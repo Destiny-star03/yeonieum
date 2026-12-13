@@ -1542,8 +1542,10 @@ test("시간축 드래그로 일정 이동·종료 변경·범위 선택을 수�
     data: {
       unit_id: "software",
       title: "가상 드래그 회의",
-      starts_at: new Date(`${today}T09:00:00+09:00`).toISOString(),
-      ends_at: new Date(`${today}T10:00:00+09:00`).toISOString(),
+      // Late-afternoon slots: other calendar tests fill today's morning and early afternoon
+      // (a repeating event even lands on the 13th at 13:30), which would catch the drop.
+      starts_at: new Date(`${today}T17:00:00+09:00`).toISOString(),
+      ends_at: new Date(`${today}T18:00:00+09:00`).toISOString(),
     },
   });
   expect(row.ok()).toBeTruthy();
@@ -1567,7 +1569,7 @@ test("시간축 드래그로 일정 이동·종료 변경·범위 선택을 수�
       name: `가상 드래그 회의 일정 열기 · ${today}`,
       exact: true,
     })
-    .dragTo(track.locator(".cal-time-slot").nth(27), {
+    .dragTo(track.locator(".cal-time-slot").nth(37), {
       targetPosition: { x: 20, y: 2 },
     });
   expect((await move).ok()).toBeTruthy();
@@ -1581,7 +1583,7 @@ test("시간축 드래그로 일정 이동·종료 변경·범위 선택을 수�
       minute: "2-digit",
       hourCycle: "h23",
     }).format(new Date(detail.starts_at)),
-  ).toBe("13:30");
+  ).toBe("18:30");
   const resize = page.waitForResponse(
     (r) =>
       r.url().endsWith(`/calendar/events/${ident}/update`) &&
@@ -1592,7 +1594,7 @@ test("시간축 드래그로 일정 이동·종료 변경·범위 선택을 수�
       name: "가상 드래그 회의 종료 시간 변경",
       exact: true,
     })
-    .dragTo(track.locator(".cal-time-slot").nth(30), {
+    .dragTo(track.locator(".cal-time-slot").nth(40), {
       targetPosition: { x: 20, y: 2 },
     });
   expect((await resize).ok()).toBeTruthy();
