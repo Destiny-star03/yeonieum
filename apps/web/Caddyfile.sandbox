@@ -1,0 +1,30 @@
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	header X-Content-Type-Options nosniff
+	header Referrer-Policy no-referrer
+	@auth path /api/auth/*
+	request_body @auth {
+		max_size 8KB
+	}
+	@api path /api /api/*
+	handle @api {
+		reverse_proxy yeonieum-sandbox-api:8180 {
+			header_up Host {$YEONIEUM_PUBLIC_HOST}
+		}
+	}
+	handle /assets/* {
+		root * /srv
+		file_server
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		@entry path / /index.html
+		header @entry Cache-Control no-store
+		file_server
+	}
+}

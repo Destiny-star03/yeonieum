@@ -1,0 +1,12 @@
+**
+!Caddyfile.sandbox
+!index.html
+!package.json
+!package-lock.json
+!playwright.config.ts
+!tsconfig.json
+!vite.config.ts
+!public/
+!public/**
+!src/
+!src/**
