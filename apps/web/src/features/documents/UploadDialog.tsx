@@ -181,7 +181,6 @@ export default function UploadDialog({
       <form onSubmit={submit}>
         <div className="library-upload-heading">
           <div>
-            <span className="library-kicker">ADD TO YOUR ARCHIVE</span>
             <h2 id="upload-title">
               {target === "new" ? "자료 등록" : "새 버전 등록"}
             </h2>
