@@ -2,6 +2,7 @@
 
 import json
 import re
+import sys
 import types
 import unittest
 from pathlib import Path
@@ -50,6 +51,8 @@ def record(message_id, body, sent="1765782000000"):
 class ActivityConsumerTest(unittest.TestCase):
     def setUp(self):
         self.module = types.ModuleType("activity_consumer")
+        # The Lambda runtime ships boto3; this unit job does not, and the fake client replaces it anyway.
+        sys.modules.setdefault("boto3", types.ModuleType("boto3"))
         exec(compile(lambda_source(), "activity_consumer", "exec"), self.module.__dict__)  # noqa: S102
         self.fake = FakeDynamo()
         self.module._client = self.fake
