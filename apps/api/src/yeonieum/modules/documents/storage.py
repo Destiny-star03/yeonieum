@@ -7,11 +7,16 @@ from base64 import b64encode
 from contextlib import ExitStack, closing, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import quote
 
 from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import HTTPException
 from starlette.background import BackgroundTask
 from starlette.responses import FileResponse
+
+# API Gateway caps a request or response at 10 MB, so bigger files go to and from S3 directly.
+DIRECT_DOWNLOAD_BYTES = 8 * 1024 * 1024
+DIRECT_UPLOAD_SECONDS = 300
 
 EXTENSIONS = {".pdf", ".txt", ".csv", ".png", ".jpg", ".jpeg", ".docx", ".xlsx", ".pptx", ".hwpx", ".hwp"}
 
@@ -129,6 +134,70 @@ class FileStore:
                 raise HTTPException(503, "파일을 저장소에서 읽지 못했습니다. 다시 시도해 주세요.") from error
             self.verify(download, version)
             yield download
+
+    # ---- direct transfers (S3 mode only) ----
+    @staticmethod
+    def staging_key(upload_id):
+        if not re.fullmatch(r"[a-f0-9]{32}", upload_id):
+            raise HTTPException(404, "업로드 요청을 찾을 수 없습니다.")
+        return f"staging/{upload_id}"
+
+    def direct_upload(self, upload_id, size):
+        """A presigned POST that accepts exactly this many bytes at staging/<upload_id>, or None locally."""
+        if self.client is None:
+            return None
+        try:
+            post = self.client.generate_presigned_post(
+                Bucket=self.bucket,
+                Key=self.staging_key(upload_id),
+                Conditions=[["content-length-range", size, size]],
+                ExpiresIn=DIRECT_UPLOAD_SECONDS,
+            )
+        except (BotoCoreError, ClientError) as error:
+            raise HTTPException(503, "파일 저장소에 연결하지 못했습니다. 다시 시도해 주세요.") from error
+        return {"url": post["url"], "fields": post["fields"]}
+
+    def open_staged(self, upload_id):
+        """(length, body) of an uploaded staging object. The caller closes the body."""
+        try:
+            result = self.client.get_object(Bucket=self.bucket, Key=self.staging_key(upload_id))
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") in {"NoSuchKey", "404"}:
+                raise HTTPException(
+                    409, "저장소에 올라간 파일을 찾지 못했습니다. 다시 올려 주세요."
+                ) from error
+            raise HTTPException(503, "파일을 저장소에서 읽지 못했습니다. 다시 시도해 주세요.") from error
+        except BotoCoreError as error:
+            raise HTTPException(503, "파일을 저장소에서 읽지 못했습니다. 다시 시도해 주세요.") from error
+        return result["ContentLength"], result["Body"]
+
+    def drop_staged(self, upload_id):
+        if self.client is None:
+            return
+        try:
+            self.client.delete_object(Bucket=self.bucket, Key=self.staging_key(upload_id))
+        except (HTTPException, BotoCoreError, ClientError):
+            pass  # the bucket's staging/ lifecycle rule removes it within a day
+
+    def download_url(self, version):
+        """A short-lived signed S3 link for a large stored file, or None to stream it through the API."""
+        if self.client is None or version["size"] <= DIRECT_DOWNLOAD_BYTES:
+            return None
+        name = quote(version["filename"], safe="")
+        try:
+            return self.client.generate_presigned_url(
+                "get_object",
+                Params={
+                    "Bucket": self.bucket,
+                    "Key": f"{self.prefix}/{self.path(version['storage_key']).name}",
+                    "ResponseContentDisposition": f"attachment; filename*=UTF-8''{name}",
+                    "ResponseContentType": "application/octet-stream",
+                    "ResponseCacheControl": "no-store",
+                },
+                ExpiresIn=120,
+            )
+        except (BotoCoreError, ClientError) as error:
+            raise HTTPException(503, "파일 저장소에 연결하지 못했습니다. 다시 시도해 주세요.") from error
 
     def discard(self, key):
         """Remove a stored file for good (permanent deletion from the trash). Best effort:

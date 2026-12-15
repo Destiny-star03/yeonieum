@@ -45,9 +45,11 @@ def create_app(
     event_clients=None,
     ai_client=None,
     mailer=None,
+    storage_client=None,
 ):
     """event_clients=(sns, topic_arn, sqs, queue_url) lets tests drive workers by hand; ai_client
-    replaces the school LLM summarizer; mailer replaces the SMTP account for verification mail."""
+    replaces the school LLM summarizer; mailer replaces the SMTP account for verification mail;
+    storage_client=(s3, bucket) stands in for the sandbox S3 bucket."""
     origins = ORIGINS | {f"http://localhost:{web_port()}", f"http://127.0.0.1:{web_port()}"}
     allowed_hosts = ["localhost", "127.0.0.1", "testserver"]
     mode = os.environ.get("YEONIEUM_MODE", "local-demo")
@@ -218,6 +220,8 @@ def create_app(
         except MailUnavailable as error:
             mailer, mail_reason = None, str(error)
     db, actor = install_routes(app, database, now, sandbox=sandbox, mailer=mailer, mail_reason=mail_reason)
+    if storage_client is not None:
+        s3_client, bucket = storage_client
     document_store = FileStore(document_root, s3_client, bucket, "documents")
     install_document_routes(app, db, actor, now, document_store, outbox)
     # C-42 everywhere. The summary model is the school LLM server (C-43).

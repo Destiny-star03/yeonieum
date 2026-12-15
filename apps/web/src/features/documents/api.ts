@@ -1,6 +1,10 @@
 import { api } from "../../shared/api";
 import { createSHA256 } from "hash-wasm";
 
+// The server streams files up to this size itself; bigger ones come straight from S3 (AWS only).
+const DIRECT_DOWNLOAD_BYTES = 8 * 1024 * 1024;
+type DirectUpload = { url: string; fields: Record<string, string> };
+
 export type LibraryMetadata = {
   unit_id: string;
   title: string;
@@ -97,6 +101,7 @@ export async function uploadFile(
     onPrepared: (id: string) => void;
   },
 ) {
+  let direct: DirectUpload | undefined;
   if (!file.size || file.size > maxSize)
     throw new Error(`파일은 1바이트~${maxSize / 1024 / 1024} MiB여야 합니다.`);
   if (sessionId) {
@@ -104,6 +109,7 @@ export async function uploadFile(
       state: string;
       expired: boolean;
       result_id: string | null;
+      direct?: DirectUpload;
     }>(`/documents/uploads/${sessionId}`);
     if (session.state === "READY" && session.result_id)
       return { id: session.result_id };
@@ -112,6 +118,7 @@ export async function uploadFile(
         "서버에서 파일을 처리하고 있습니다. 잠시 후 다시 확인해 주세요.",
       );
     if (session.state !== "PENDING" || session.expired) sessionId = undefined;
+    else direct = session.direct;
   }
   if (!sessionId) {
     const hash = await createSHA256();
@@ -125,17 +132,33 @@ export async function uploadFile(
     } finally {
       reader.releaseLock();
     }
-    const session = await api<{ id: string }>("/documents/uploads", {
-      filename: file.name,
-      size: file.size,
-      checksum: hash.digest("hex"),
-      metadata,
-      document_id: document?.id || null,
-      expected_revision: document?.revision || null,
-      note,
-    });
+    const session = await api<{ id: string; direct?: DirectUpload }>(
+      "/documents/uploads",
+      {
+        filename: file.name,
+        size: file.size,
+        checksum: hash.digest("hex"),
+        metadata,
+        document_id: document?.id || null,
+        expected_revision: document?.revision || null,
+        note,
+      },
+    );
     sessionId = session.id;
+    direct = session.direct;
     onPrepared(sessionId);
+  }
+  if (direct) {
+    // AWS: the browser sends the file straight to S3 (no 10 MB API limit); the server then
+    // checks size, checksum and format before the file is registered.
+    const form = new FormData();
+    for (const [key, value] of Object.entries(direct.fields))
+      form.append(key, value);
+    form.append("file", file);
+    const sent = await fetch(direct.url, { method: "POST", body: form });
+    if (!sent.ok)
+      throw new Error("파일을 저장소로 보내지 못했습니다. 다시 시도해 주세요.");
+    return api<{ id: string }>(`/documents/uploads/${sessionId}/complete`, {});
   }
   const response = await fetch(`/api/documents/uploads/${sessionId}/content`, {
     method: "PUT",
@@ -154,6 +177,13 @@ export async function uploadFile(
 }
 
 export async function downloadFile(id: string, version: LibraryVersion) {
+  if (version.size > DIRECT_DOWNLOAD_BYTES) {
+    // Large files: the server checks permission, then redirects to a short-lived S3 link.
+    const link = document.createElement("a");
+    link.href = `/api/documents/${encodeURIComponent(id)}/versions/${version.version}/download`;
+    link.click();
+    return;
+  }
   const response = await fetch(
     `/api/documents/${id}/versions/${version.version}/download`,
     { credentials: "same-origin" },

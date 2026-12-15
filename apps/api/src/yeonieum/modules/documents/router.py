@@ -7,6 +7,7 @@ from datetime import timedelta, timezone
 from uuid import uuid4
 
 from fastapi import Depends, HTTPException, Query, Request, Response
+from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from yeonieum.core.database import audit, stamp, transaction
@@ -293,7 +294,8 @@ def install_document_routes(app, db, actor, now, store: FileStore, outbox):
                     stamp(now() + timedelta(minutes=30)),
                 ),
             )
-        return {"id": ident, "state": "PENDING"}
+        direct = store.direct_upload(ident, data.size)
+        return {"id": ident, "state": "PENDING", **({"direct": direct} if direct else {})}
 
     @app.get("/api/documents/uploads/{upload_id}")
     def upload_status(upload_id: str, user=Depends(actor), conn=Depends(db)):
@@ -306,13 +308,48 @@ def install_document_routes(app, db, actor, now, store: FileStore, outbox):
             document(conn, row["document_id"], user, manage=True)
         else:
             validate_metadata(conn, user, Metadata(**json.loads(row["metadata"])["metadata"]))
+        expired = row["expires_at"] <= stamp(now())
+        # A resumed pending upload gets a fresh S3 form: the first one lasts only a few minutes.
+        direct = (
+            store.direct_upload(row["id"], row["expected_size"])
+            if row["state"] == "PENDING" and not expired
+            else None
+        )
         return {
             **{k: row[k] for k in ["id", "state", "error", "result_id", "expires_at"]},
-            "expired": row["expires_at"] <= stamp(now()),
+            "expired": expired,
+            **({"direct": direct} if direct else {}),
         }
 
     @app.put("/api/documents/uploads/{upload_id}/content")
     async def upload_content(upload_id: str, request: Request, user=Depends(actor), conn=Depends(db)):
+        return await receive(
+            upload_id, request, user, conn, request.stream(), request.headers.get("content-length")
+        )
+
+    @app.post("/api/documents/uploads/{upload_id}/complete")
+    async def upload_complete(upload_id: str, request: Request, user=Depends(actor), conn=Depends(db)):
+        """After the browser posted the file straight to S3: verify it like a streamed upload."""
+        if store.client is None:
+            raise HTTPException(404, "이 환경에서는 파일을 서버로 직접 보내 주세요.")
+        store.staging_key(upload_id)
+
+        async def staged():
+            length, body = await run_in_threadpool(store.open_staged, upload_id)
+            try:
+                if length > MAX_FILE_SIZE:
+                    raise HTTPException(413, "파일은 최대 200 MiB이며 등록한 크기와 같아야 합니다.")
+                while chunk := await run_in_threadpool(body.read, 256 * 1024):
+                    yield chunk
+            finally:
+                await run_in_threadpool(body.close)
+
+        try:
+            return await receive(upload_id, request, user, conn, staged(), None)
+        finally:
+            await run_in_threadpool(store.drop_staged, upload_id)
+
+    async def receive(upload_id, request, user, conn, chunks, declared):
         with transaction(conn):
             saved = conn.execute(
                 "SELECT * FROM document_uploads WHERE id=? AND user_id=?", (upload_id, user["id"])
@@ -333,13 +370,12 @@ def install_document_routes(app, db, actor, now, store: FileStore, outbox):
         path = store.path(key)
         committed = False
         try:
-            declared = request.headers.get("content-length")
             if declared is not None and (not declared.isdigit() or int(declared) != saved["expected_size"]):
                 raise HTTPException(422, "전송 크기가 등록한 파일 크기와 다릅니다.")
             store.root.mkdir(parents=True, exist_ok=True)
             size = 0
             with path.open("xb") as output:
-                async for chunk in request.stream():
+                async for chunk in chunks:
                     size += len(chunk)
                     if size > MAX_FILE_SIZE or size > saved["expected_size"]:
                         raise HTTPException(413, "파일은 최대 200 MiB이며 등록한 크기와 같아야 합니다.")
@@ -752,6 +788,17 @@ def install_document_routes(app, db, actor, now, store: FileStore, outbox):
         with transaction(conn):
             row = document(conn, document_id, user)
             saved = version(conn, document_id, number)
+            link = store.download_url(saved)
+            if link:
+                audit(
+                    conn,
+                    user,
+                    row["org_id"],
+                    "document.download-authorized",
+                    document_id,
+                    {"version": number, "direct": True},
+                )
+                return RedirectResponse(link, status_code=303, headers={"Cache-Control": "no-store"})
             response = store.response(
                 saved,
                 media_type="application/octet-stream",
