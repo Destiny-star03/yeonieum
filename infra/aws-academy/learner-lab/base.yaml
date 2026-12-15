@@ -14,6 +14,13 @@ Parameters:
     Default: db.t3.micro
     AllowedValues: [db.t3.micro, db.t3.small, db.t4g.micro, db.t4g.small]
     Description: Learner Lab allows nano to medium burstable classes only
+  AlertEmail:
+    Type: String
+    Default: ''
+    AllowedPattern: '([^\s@]+@[^\s@]+)?'
+    Description: >-
+      Address that receives alarm e-mails (SNS asks it to confirm the subscription first).
+      Empty keeps the alert topic without a subscriber.
 
 Mappings:
   Network:
@@ -25,6 +32,9 @@ Mappings:
       AppB: 10.20.11.0/24
       DbA: 10.20.20.0/24
       DbB: 10.20.21.0/24
+
+Conditions:
+  HasAlertEmail: {Fn::Not: [{Fn::Equals: [{Ref: AlertEmail}, '']}]}
 
 Resources:
   # ---------------------------------------------------------------- network
@@ -504,10 +514,23 @@ Resources:
       Protocol: sqs
       Endpoint: {Fn::GetAtt: [ActivityQueue, Arn]}
       RawMessageDelivery: true
+  # Every alarm of the three stacks notifies this topic (architecture doc 6.9).
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: Yeonieum alerts
+  AlertSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties:
+      TopicArn: {Ref: AlertTopic}
+      Protocol: email
+      Endpoint: {Ref: AlertEmail}
   NotifyDeadLetterAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmDescription: Notification events failed five times
+      AlarmActions: [{Ref: AlertTopic}]
       Namespace: AWS/SQS
       MetricName: ApproximateNumberOfMessagesVisible
       Dimensions: [{Name: QueueName, Value: {Fn::GetAtt: [NotifyDeadLetters, QueueName]}}]
@@ -521,6 +544,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmDescription: Activity log events failed five times
+      AlarmActions: [{Ref: AlertTopic}]
       Namespace: AWS/SQS
       MetricName: ApproximateNumberOfMessagesVisible
       Dimensions: [{Name: QueueName, Value: {Fn::GetAtt: [ActivityDeadLetters, QueueName]}}]
@@ -542,6 +566,9 @@ Resources:
       Description: Public HTTPS entry for Yeonieum (Learner Lab has no CloudFront)
 
 Outputs:
+  AlertTopic:
+    Value: {Ref: AlertTopic}
+    Export: {Name: {Fn::Sub: '${AWS::StackName}-AlertTopic'}}
   VpcId:
     Value: {Ref: Vpc}
     Export: {Name: {Fn::Sub: '${AWS::StackName}-VpcId'}}

@@ -70,6 +70,13 @@ Parameters:
     Description: >-
       Name or ARN of a Secrets Manager secret whose plain string is the app password.
       Create it yourself with the CLI; it is never a template parameter value.
+  AiKeySecret:
+    Type: String
+    Default: ''
+    AllowedPattern: '([A-Za-z0-9/_+=.@:-]{1,512})?'
+    Description: >-
+      C-43 school LLM server. Name or ARN of a Secrets Manager secret whose plain string is the
+      API key. Empty keeps AI summaries on the text-excerpt fallback.
   DemoObservability:
     Type: String
     Default: enabled
@@ -295,6 +302,11 @@ Resources:
                     --query SecretString --output text > "$work/smtp-password"
                   install -o 10001 -g 10001 -m 0400 "$work/smtp-password" /etc/yeonieum/smtp-password
                 fi
+                if [[ -n '${AiKeySecret}' ]]; then
+                  aws secretsmanager get-secret-value --region "$region" --secret-id '${AiKeySecret}' \
+                    --query SecretString --output text > "$work/ai-api-key"
+                  install -o 10001 -g 10001 -m 0400 "$work/ai-api-key" /etc/yeonieum/ai-api-key
+                fi
                 cat > /etc/yeonieum/sandbox.env <<'CONFIG'
                 AWS_REGION=${AWS::Region}
                 YEONIEUM_MODE=sandbox
@@ -365,6 +377,8 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmDescription: No healthy Yeonieum targets behind the internal ALB
+      AlarmActions: [{Fn::ImportValue: {Fn::Sub: '${BaseStackName}-AlertTopic'}}]
+      OKActions: [{Fn::ImportValue: {Fn::Sub: '${BaseStackName}-AlertTopic'}}]
       Namespace: AWS/ApplicationELB
       MetricName: HealthyHostCount
       Dimensions:
@@ -378,6 +392,23 @@ Resources:
       Threshold: 1
       ComparisonOperator: LessThanThreshold
       TreatMissingData: breaching
+
+  TargetErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The app answered with 10 or more server errors (5xx) in 5 minutes
+      AlarmActions: [{Fn::ImportValue: {Fn::Sub: '${BaseStackName}-AlertTopic'}}]
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Dimensions:
+        - Name: LoadBalancer
+          Value: {Fn::GetAtt: [AppLoadBalancer, LoadBalancerFullName]}
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 10
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
 
   # One screen for the scaling demo: trigger metric against the 120 target, ALB healthy
   # targets and group capacity on the same time axis. Set the dashboard time zone to UTC

@@ -32,6 +32,16 @@ if [[ -e $smtp_password ]]; then
   fi
   smtp_mount=(--mount "type=bind,src=$smtp_password,dst=/run/secrets/smtp-password,readonly")
 fi
+# C-43: the school LLM key is optional; without it AI summaries fall back to text excerpts.
+ai_key=/etc/yeonieum/ai-api-key
+ai_mount=()
+if [[ -e $ai_key ]]; then
+  if [[ ! -s $ai_key || $(stat -c '%u:%a' "$ai_key") != 10001:400 ]]; then
+    echo 'The AI API key file must be non-empty, owner 10001, mode 0400.' >&2
+    exit 2
+  fi
+  ai_mount=(--mount "type=bind,src=$ai_key,dst=/run/secrets/ai-api-key,readonly")
+fi
 origin=$(sed -n 's/^YEONIEUM_PUBLIC_ORIGIN=//p' "$configuration")
 region=$(sed -n 's/^AWS_REGION=//p' "$configuration")
 if [[ ! $origin =~ ^https://[a-z0-9.-]+$ || ! $region =~ ^[a-z]{2}(-[a-z]+)+-[0-9]+$ ]]; then
@@ -75,6 +85,7 @@ start_release() {
     --network "$network" --env-file "$configuration" --env YEONIEUM_MODE=sandbox \
     --mount "type=bind,src=$password,dst=/run/secrets/rds-password,readonly" \
     "${smtp_mount[@]}" \
+    "${ai_mount[@]}" \
     "$api_image_id" >/dev/null || return 1
   docker run --detach --pull=never --name "$web_name" --restart unless-stopped --log-driver local \
     --network "$network" --publish 8080:8080 --env "YEONIEUM_PUBLIC_HOST=${origin#https://}" \
