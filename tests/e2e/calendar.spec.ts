@@ -1512,18 +1512,13 @@ test("반복 회차 이동은 가운데 모달에서 단일·이후 범위를 �
     await dayChips(page, `${title} 일정 열기 · ${dropDay}`, dropDay),
   ).toHaveCount(1);
   await page.keyboard.press("Escape");
-  await expect(
-    page.getByRole("button", {
-      name: `${title} 일정 열기 · ${followingDay}`,
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", {
-      name: `${title} 일정 열기 · ${nextDay(followingDay)}`,
-      exact: true,
-    }),
-  ).toBeVisible();
+  // Today's cell can be full by now, folding these chips into "+N more".
+  for (const day of [followingDay, nextDay(followingDay)]) {
+    await expect(
+      await dayChips(page, `${title} 일정 열기 · ${day}`, day),
+    ).toHaveCount(1);
+    await page.keyboard.press("Escape");
+  }
   await expect(
     page.getByText("일정을 이동했습니다.", { exact: true }),
   ).toHaveCount(0);
