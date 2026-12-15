@@ -1,0 +1,473 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Yeonieum Learner Lab compute stack. NAT, internal ALB, API Gateway VPC link and the
+  EC2 Auto Scaling group. Create it for a demonstration and delete it afterwards.
+
+Parameters:
+  BaseStackName:
+    Type: String
+    Default: yeonieum-base
+    AllowedPattern: '[A-Za-z][A-Za-z0-9-]{0,127}'
+    Description: Name of the deployed base stack whose exports this stack imports
+  InstanceProfile:
+    Type: String
+    Default: LabInstanceProfile
+    MinLength: 1
+    Description: Pre-created Learner Lab instance profile (IAM roles cannot be created in the lab)
+  InstanceType:
+    Type: String
+    Default: t3.small
+    AllowedValues: [t3.micro, t3.small, t3.medium]
+  MaxInstances:
+    Type: Number
+    Default: 2
+    AllowedValues: [1, 2, 3]
+    Description: Keep far below the lab limit of 9 running instances per region
+  LinuxImage:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+  ReleaseId:
+    Type: String
+    Default: ''
+    AllowedPattern: '([a-f0-9]{40}|[a-f0-9]{64})?'
+    Description: Leave empty for the initial database setup. Then use the exact value in release.id.
+  ImagesSha256:
+    Type: String
+    Default: ''
+    AllowedPattern: '([a-f0-9]{64})?'
+    Description: Checksum of images.tar.gz from SHA256SUMS
+  InstallerSha256:
+    Type: String
+    Default: ''
+    AllowedPattern: '([a-f0-9]{64})?'
+    Description: Checksum of deploy.sh from SHA256SUMS
+  SmtpHost:
+    Type: String
+    Default: ''
+    AllowedPattern: '([a-z0-9.-]{3,253})?'
+    Description: >-
+      C-45 school-mail sign-up. SMTP server of the dedicated sending account (for Gmail
+      smtp.gmail.com). Leave empty to keep e-mail sign-up off; invitation codes still work.
+  SmtpPort:
+    Type: Number
+    Default: 587
+    AllowedValues: [465, 587]
+    Description: Encrypted submission only (587 STARTTLS or 465 TLS)
+  SmtpUsername:
+    Type: String
+    Default: ''
+    AllowedPattern: '([^\s@]+@[^\s@]+)?'
+    Description: Login of the sending account (an address, not a secret)
+  SmtpSender:
+    Type: String
+    Default: ''
+    AllowedPattern: '([^\s@]+@[^\s@]+)?'
+    Description: From address; empty uses SmtpUsername
+  SmtpPasswordSecret:
+    Type: String
+    Default: ''
+    AllowedPattern: '([A-Za-z0-9/_+=.@:-]{1,512})?'
+    Description: >-
+      Name or ARN of a Secrets Manager secret whose plain string is the app password.
+      Create it yourself with the CLI; it is never a template parameter value.
+  AiKeySecret:
+    Type: String
+    Default: ''
+    AllowedPattern: '([A-Za-z0-9/_+=.@:-]{1,512})?'
+    Description: >-
+      C-43 school LLM server. Name or ARN of a Secrets Manager secret whose plain string is the
+      API key. Empty keeps AI summaries on the text-excerpt fallback.
+  DemoObservability:
+    Type: String
+    Default: enabled
+    AllowedValues: [enabled, disabled]
+    Description: >-
+      API Gateway access logs and the scaling dashboard. Choose disabled only if the lab
+      refuses CloudWatch Logs delivery or dashboards; scaling itself does not need them.
+
+Conditions:
+  HasRelease: {Fn::Not: [{Fn::Equals: [{Ref: ReleaseId}, '']}]}
+  HasObservability: {Fn::Equals: [{Ref: DemoObservability}, enabled]}
+
+Rules:
+  RequireReleaseChecksums:
+    RuleCondition: {Fn::Not: [{Fn::Equals: [{Ref: ReleaseId}, '']}]}
+    Assertions:
+      - Assert:
+          Fn::And:
+            - Fn::Not: [{Fn::Equals: [{Ref: ImagesSha256}, '']}]
+            - Fn::Not: [{Fn::Equals: [{Ref: InstallerSha256}, '']}]
+        AssertDescription: Select both checksums for the specified release.
+
+Resources:
+  # ------------------------------------------------------------------- NAT
+  # One NAT in AZ a is a budget exception (architecture doc 4). EC2 needs it for
+  # Systems Manager, Secrets Manager, SNS and SQS; S3 and DynamoDB use free endpoints.
+  NatAddress:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags: [{Key: Name, Value: {Fn::Sub: '${AWS::StackName}-nat'}}]
+  NatGateway:
+    Type: AWS::EC2::NatGateway
+    Properties:
+      AllocationId: {Fn::GetAtt: [NatAddress, AllocationId]}
+      SubnetId: {Fn::ImportValue: {Fn::Sub: '${BaseStackName}-PublicSubnetA'}}
+      Tags: [{Key: Name, Value: {Fn::Sub: '${AWS::StackName}-nat'}}]
+  NatRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: {Fn::ImportValue: {Fn::Sub: '${BaseStackName}-AppRouteTable'}}
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: {Ref: NatGateway}
+
+  # --------------------------------------------------------- load balancing
+  AppLoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Type: application
+      Scheme: internal
+      Subnets: {Fn::Split: [',', {Fn::ImportValue: {Fn::Sub: '${BaseStackName}-AppSubnets'}}]}
+      SecurityGroups: [{Fn::ImportValue: {Fn::Sub: '${BaseStackName}-LoadBalancerSecurityGroup'}}]
+      LoadBalancerAttributes:
+        - {Key: idle_timeout.timeout_seconds, Value: '65'}
+        - {Key: routing.http.drop_invalid_header_fields.enabled, Value: 'true'}
+  AppTargets:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: {Fn::ImportValue: {Fn::Sub: '${BaseStackName}-VpcId'}}
+      TargetType: instance
+      Protocol: HTTP
+      Port: 8080
+      HealthCheckPath: /api/health
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+      Matcher: {HttpCode: '200'}
+      TargetGroupAttributes:
+        - {Key: deregistration_delay.timeout_seconds, Value: '30'}
+  AppListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: {Ref: AppLoadBalancer}
+      Port: 8080
+      Protocol: HTTP
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: {Ref: AppTargets}
+
+  # ------------------------------------------------ API Gateway (HTTPS entry)
+  VpcLink:
+    Type: AWS::ApiGatewayV2::VpcLink
+    Properties:
+      Name: {Fn::Sub: '${AWS::StackName}-alb'}
+      SubnetIds: {Fn::Split: [',', {Fn::ImportValue: {Fn::Sub: '${BaseStackName}-AppSubnets'}}]}
+      SecurityGroupIds: [{Fn::ImportValue: {Fn::Sub: '${BaseStackName}-VpcLinkSecurityGroup'}}]
+  AppIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: {Fn::ImportValue: {Fn::Sub: '${BaseStackName}-HttpApiId'}}
+      IntegrationType: HTTP_PROXY
+      IntegrationMethod: ANY
+      ConnectionType: VPC_LINK
+      ConnectionId: {Ref: VpcLink}
+      IntegrationUri: {Ref: AppListener}
+      PayloadFormatVersion: '1.0'
+      TimeoutInMillis: 30000
+  DefaultRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: {Fn::ImportValue: {Fn::Sub: '${BaseStackName}-HttpApiId'}}
+      RouteKey: $default
+      Target: {Fn::Sub: 'integrations/${AppIntegration}'}
+  AccessLogs:
+    Type: AWS::Logs::LogGroup
+    Condition: HasObservability
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      RetentionInDays: 14
+  DefaultStage:
+    Type: AWS::ApiGatewayV2::Stage
+    DependsOn: DefaultRoute
+    Properties:
+      ApiId: {Fn::ImportValue: {Fn::Sub: '${BaseStackName}-HttpApiId'}}
+      StageName: $default
+      AutoDeploy: true
+      # Caps runaway cost; the scaling demo sends about 4 requests per second.
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 100
+        ThrottlingRateLimit: 50
+      # Paths only: no query strings, cookies or bodies are logged.
+      AccessLogSettings:
+        Fn::If:
+          - HasObservability
+          - DestinationArn: {Fn::GetAtt: [AccessLogs, Arn]}
+            Format: >-
+              {"requestId":"$context.requestId","ip":"$context.identity.sourceIp",
+              "time":"$context.requestTime","method":"$context.httpMethod","path":"$context.path",
+              "status":"$context.status","latencyMs":"$context.integrationLatency",
+              "integrationError":"$context.integrationErrorMessage"}
+          - {Ref: AWS::NoValue}
+
+  # ------------------------------------------------------ application tier
+  AppLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: {Ref: LinuxImage}
+        InstanceType: {Ref: InstanceType}
+        CreditSpecification: {CpuCredits: standard}
+        IamInstanceProfile: {Name: {Ref: InstanceProfile}}
+        MetadataOptions:
+          HttpEndpoint: enabled
+          HttpTokens: required
+          HttpPutResponseHopLimit: 2
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            AssociatePublicIpAddress: false
+            Groups: [{Fn::ImportValue: {Fn::Sub: '${BaseStackName}-AppSecurityGroup'}}]
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              DeleteOnTermination: true
+              Encrypted: true
+              VolumeSize: 20
+              VolumeType: gp3
+        TagSpecifications:
+          - ResourceType: volume
+            Tags: [{Key: Name, Value: {Fn::Sub: '${AWS::StackName}-app'}}]
+        # A release boot creates or realigns the yeonieum_app role (idempotent, serialized
+        # by an advisory lock), writes the runtime configuration and runs the checksummed
+        # installer. Secrets stay in root-only files under /etc/yeonieum and are never echoed.
+        UserData:
+          Fn::Base64:
+            Fn::Sub:
+              - |
+                #!/bin/bash
+                set -euo pipefail
+                systemctl enable --now amazon-ssm-agent
+                dnf install -y docker
+                dnf install -y postgresql17 || dnf install -y postgresql16
+                systemctl enable --now docker
+                install -d -m 0700 /etc/yeonieum
+                if [[ -z '${ReleaseId}' ]]; then
+                  exit 0
+                fi
+
+                umask 077
+                region='${AWS::Region}'
+                release='s3://${ReleaseBucket}/releases/${ReleaseId}'
+                work=$(mktemp -d /etc/yeonieum/.boot.XXXXXXXX)
+                trap 'rm -rf -- "$work"' EXIT
+                secret() {
+                  aws secretsmanager get-secret-value --region "$region" --secret-id "$1" \
+                    --query SecretString --output text \
+                    | python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)["password"])'
+                }
+                secret '${AppDatabaseSecret}' > "$work/app-password"
+                printf '%s:5432:yeonieum:yeonieum_admin:%s\n' '${DatabaseEndpoint}' \
+                  "$(secret '${DatabaseMasterSecret}')" > "$work/pgpass"
+                curl -fsS --retry 3 -o "$work/rds-ca.pem" \
+                  https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+
+                cat > "$work/app-role.sql" <<'SQL'
+                \getenv app_password YEONIEUM_APP_PASSWORD
+                BEGIN;
+                SELECT pg_advisory_xact_lock(409971501668) AS serialized \gset
+                SELECT 'CREATE ROLE yeonieum_app'
+                  WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'yeonieum_app')
+                \gexec
+                ALTER ROLE yeonieum_app WITH LOGIN PASSWORD :'app_password';
+                GRANT CONNECT ON DATABASE yeonieum TO yeonieum_app;
+                GRANT USAGE, CREATE ON SCHEMA public TO yeonieum_app;
+                COMMIT;
+                SQL
+                # The database may still be starting at the beginning of a lab session.
+                for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+                  if PGPASSFILE="$work/pgpass" YEONIEUM_APP_PASSWORD="$(cat "$work/app-password")" \
+                    psql -X -q -v ON_ERROR_STOP=1 -f "$work/app-role.sql" \
+                    "host=${DatabaseEndpoint} dbname=yeonieum user=yeonieum_admin sslmode=verify-full sslrootcert=$work/rds-ca.pem connect_timeout=10"; then
+                    break
+                  fi
+                  if [[ $attempt == 20 ]]; then
+                    echo 'Could not prepare the yeonieum_app role. Is the RDS instance available?' >&2
+                    exit 1
+                  fi
+                  sleep 15
+                done
+
+                install -o 10001 -g 10001 -m 0400 "$work/app-password" /etc/yeonieum/rds-password
+                if [[ -n '${SmtpPasswordSecret}' ]]; then
+                  aws secretsmanager get-secret-value --region "$region" --secret-id '${SmtpPasswordSecret}' \
+                    --query SecretString --output text > "$work/smtp-password"
+                  install -o 10001 -g 10001 -m 0400 "$work/smtp-password" /etc/yeonieum/smtp-password
+                fi
+                if [[ -n '${AiKeySecret}' ]]; then
+                  aws secretsmanager get-secret-value --region "$region" --secret-id '${AiKeySecret}' \
+                    --query SecretString --output text > "$work/ai-api-key"
+                  install -o 10001 -g 10001 -m 0400 "$work/ai-api-key" /etc/yeonieum/ai-api-key
+                fi
+                cat > /etc/yeonieum/sandbox.env <<'CONFIG'
+                AWS_REGION=${AWS::Region}
+                YEONIEUM_MODE=sandbox
+                YEONIEUM_PUBLIC_ORIGIN=${SiteOrigin}
+                YEONIEUM_DATABASE_URL=host=${DatabaseEndpoint} dbname=yeonieum user=yeonieum_app sslmode=verify-full sslrootcert=/etc/ssl/certs/rds-global-bundle.pem
+                YEONIEUM_POSTGRES_PASSWORD_FILE=/run/secrets/rds-password
+                YEONIEUM_STORAGE_ROOT=/var/lib/yeonieum
+                YEONIEUM_S3_BUCKET=${FileBucket}
+                YEONIEUM_DYNAMODB_TABLE=${CalendarTable}
+                YEONIEUM_EXTERNAL_SYNC=1
+                YEONIEUM_EVENTS_TOPIC_ARN=${EventsTopic}
+                YEONIEUM_NOTIFY_QUEUE_URL=${NotifyQueueUrl}
+                YEONIEUM_SMTP_HOST=${SmtpHost}
+                YEONIEUM_SMTP_PORT=${SmtpPort}
+                YEONIEUM_SMTP_USERNAME=${SmtpUsername}
+                YEONIEUM_SMTP_SENDER=${SmtpSender}
+                CONFIG
+                aws s3 cp "$release/deploy-${InstallerSha256}.sh" "$work/deploy.sh" --region "$region" --only-show-errors
+                printf '%s  %s\n' '${InstallerSha256}' "$work/deploy.sh" | sha256sum --check --status
+                bash "$work/deploy.sh" "$release" '${ReleaseId}' '${ImagesSha256}'
+              - ReleaseBucket: {Fn::ImportValue: {Fn::Sub: '${BaseStackName}-ReleaseBucket'}}
+                AppDatabaseSecret: {Fn::ImportValue: {Fn::Sub: '${BaseStackName}-AppDatabaseSecret'}}
+                DatabaseMasterSecret: {Fn::ImportValue: {Fn::Sub: '${BaseStackName}-DatabaseMasterSecret'}}
+                SiteOrigin: {Fn::ImportValue: {Fn::Sub: '${BaseStackName}-SiteOrigin'}}
+                DatabaseEndpoint: {Fn::ImportValue: {Fn::Sub: '${BaseStackName}-DatabaseEndpoint'}}
+                FileBucket: {Fn::ImportValue: {Fn::Sub: '${BaseStackName}-FileBucket'}}
+                CalendarTable: {Fn::ImportValue: {Fn::Sub: '${BaseStackName}-CalendarTable'}}
+                EventsTopic: {Fn::ImportValue: {Fn::Sub: '${BaseStackName}-EventsTopic'}}
+                NotifyQueueUrl: {Fn::ImportValue: {Fn::Sub: '${BaseStackName}-NotifyQueueUrl'}}
+  AppFleet:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn: [AppListener, NatRoute]
+    Properties:
+      VPCZoneIdentifier: {Fn::Split: [',', {Fn::ImportValue: {Fn::Sub: '${BaseStackName}-AppSubnets'}}]}
+      LaunchTemplate:
+        LaunchTemplateId: {Ref: AppLaunchTemplate}
+        Version: {Fn::GetAtt: [AppLaunchTemplate, LatestVersionNumber]}
+      MinSize: '1'
+      MaxSize: {Ref: MaxInstances}
+      HealthCheckType: {Fn::If: [HasRelease, ELB, EC2]}
+      HealthCheckGracePeriod: 600
+      DefaultInstanceWarmup: 120
+      TargetGroupARNs: [{Ref: AppTargets}]
+      MetricsCollection:
+        - Granularity: 1Minute
+          Metrics: [GroupDesiredCapacity, GroupInServiceInstances, GroupPendingInstances, GroupTotalInstances]
+      Tags:
+        - Key: Name
+          Value: {Fn::Sub: '${AWS::StackName}-app'}
+          PropagateAtLaunch: true
+  AppTrafficScaling:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Condition: HasRelease
+    DependsOn: AppListener
+    Properties:
+      AutoScalingGroupName: {Ref: AppFleet}
+      PolicyType: TargetTrackingScaling
+      TargetTrackingConfiguration:
+        TargetValue: 120
+        PredefinedMetricSpecification:
+          PredefinedMetricType: ALBRequestCountPerTarget
+          ResourceLabel:
+            Fn::Join:
+              - /
+              - - Fn::GetAtt: [AppLoadBalancer, LoadBalancerFullName]
+                - Fn::GetAtt: [AppTargets, TargetGroupFullName]
+  UnhealthyTargetsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: No healthy Yeonieum targets behind the internal ALB
+      AlarmActions: [{Fn::ImportValue: {Fn::Sub: '${BaseStackName}-AlertTopic'}}]
+      OKActions: [{Fn::ImportValue: {Fn::Sub: '${BaseStackName}-AlertTopic'}}]
+      Namespace: AWS/ApplicationELB
+      MetricName: HealthyHostCount
+      Dimensions:
+        - Name: LoadBalancer
+          Value: {Fn::GetAtt: [AppLoadBalancer, LoadBalancerFullName]}
+        - Name: TargetGroup
+          Value: {Fn::GetAtt: [AppTargets, TargetGroupFullName]}
+      Statistic: Minimum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+
+  TargetErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The app answered with 10 or more server errors (5xx) in 5 minutes
+      AlarmActions: [{Fn::ImportValue: {Fn::Sub: '${BaseStackName}-AlertTopic'}}]
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Dimensions:
+        - Name: LoadBalancer
+          Value: {Fn::GetAtt: [AppLoadBalancer, LoadBalancerFullName]}
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 10
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  # One screen for the scaling demo: trigger metric against the 120 target, ALB healthy
+  # targets and group capacity on the same time axis. Set the dashboard time zone to UTC
+  # so it matches the load script and the Auto Scaling activity history.
+  ScalingDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Condition: HasObservability
+    Properties:
+      DashboardName: {Fn::Sub: '${AWS::StackName}-scaling'}
+      DashboardBody:
+        Fn::Sub:
+          - |
+            {"start": "-PT1H", "periodOverride": "inherit", "widgets": [
+             {"type": "text", "x": 0, "y": 0, "width": 24, "height": 2, "properties": {"markdown":
+              "## Yeonieum auto scaling demo (${AWS::StackName})\nTarget tracking on **ALBRequestCountPerTarget**, target **120 requests per target per minute**. Group ${Fleet}: min 1, max ${MaxInstances}."}},
+             {"type": "metric", "x": 0, "y": 2, "width": 12, "height": 7, "properties": {
+              "title": "Trigger: requests per target (Sum, 1 min)", "region": "${AWS::Region}", "view": "timeSeries",
+              "stat": "Sum", "period": 60, "yAxis": {"left": {"min": 0}},
+              "annotations": {"horizontal": [{"label": "Target 120", "value": 120}]},
+              "metrics": [["AWS/ApplicationELB", "RequestCountPerTarget", "TargetGroup", "${TargetGroup}", "LoadBalancer", "${LoadBalancer}"]]}},
+             {"type": "metric", "x": 12, "y": 2, "width": 12, "height": 7, "properties": {
+              "title": "Result: Auto Scaling group capacity", "region": "${AWS::Region}", "view": "timeSeries",
+              "stat": "Maximum", "period": 60, "yAxis": {"left": {"min": 0}},
+              "metrics": [["AWS/AutoScaling", "GroupDesiredCapacity", "AutoScalingGroupName", "${Fleet}"],
+                          [".", "GroupInServiceInstances", ".", "."],
+                          [".", "GroupPendingInstances", ".", "."]]}},
+             {"type": "metric", "x": 0, "y": 9, "width": 12, "height": 6, "properties": {
+              "title": "Result: ALB healthy targets", "region": "${AWS::Region}", "view": "timeSeries",
+              "stat": "Maximum", "period": 60, "yAxis": {"left": {"min": 0}},
+              "metrics": [["AWS/ApplicationELB", "HealthyHostCount", "TargetGroup", "${TargetGroup}", "LoadBalancer", "${LoadBalancer}"],
+                          [".", "UnHealthyHostCount", ".", ".", ".", "."]]}},
+             {"type": "metric", "x": 12, "y": 9, "width": 12, "height": 6, "properties": {
+              "title": "Load: ALB requests and 5xx (Sum, 1 min)", "region": "${AWS::Region}", "view": "timeSeries",
+              "stat": "Sum", "period": 60, "yAxis": {"left": {"min": 0}},
+              "metrics": [["AWS/ApplicationELB", "RequestCount", "LoadBalancer", "${LoadBalancer}"],
+                          [".", "HTTPCode_Target_5XX_Count", ".", "."],
+                          [".", "HTTPCode_ELB_5XX_Count", ".", "."]]}}
+            ]}
+          - Fleet: {Ref: AppFleet}
+            TargetGroup: {Fn::GetAtt: [AppTargets, TargetGroupFullName]}
+            LoadBalancer: {Fn::GetAtt: [AppLoadBalancer, LoadBalancerFullName]}
+
+# The public HTTPS address is the base stack's SiteOrigin output.
+Outputs:
+  AutoScalingGroupName:
+    Value: {Ref: AppFleet}
+  LoadBalancerMetricDimension:
+    Value: {Fn::GetAtt: [AppLoadBalancer, LoadBalancerFullName]}
+  TargetGroupMetricDimension:
+    Value: {Fn::GetAtt: [AppTargets, TargetGroupFullName]}
+  AppTargetGroupArn:
+    Value: {Ref: AppTargets}
+  AccessLogGroup:
+    Condition: HasObservability
+    Value: {Ref: AccessLogs}
+  ScalingDashboardName:
+    Condition: HasObservability
+    Value: {Ref: ScalingDashboard}
+  ScalingPolicyArn:
+    Condition: HasRelease
+    Description: Ref returns the policy ARN. Its target tracking alarms are listed under CloudWatch Alarms (TargetTracking-<group>-AlarmHigh/Low)
+    Value: {Ref: AppTrafficScaling}

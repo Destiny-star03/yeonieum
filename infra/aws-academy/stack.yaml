@@ -1,0 +1,374 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Yeonieum AWS Academy sandbox with request-based EC2 Auto Scaling
+
+Parameters:
+  LabVpc:
+    Type: AWS::EC2::VPC::Id
+  AppSubnets:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Two private subnets in different AZs with S3 and Systems Manager connectivity
+  DatabaseSubnets:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Private subnets in the same VPC and at least two availability zones
+  ExistingInstanceProfile:
+    Type: String
+    MinLength: 1
+    Description: Existing lab instance profile name that grants Systems Manager and data access
+  CloudFrontPrefixList:
+    Type: String
+    AllowedPattern: 'pl-[a-f0-9]+'
+    Description: AWS-managed CloudFront IPv4 origin-facing prefix list in the lab region
+  InstanceType:
+    Type: String
+    Default: t3.small
+    AllowedValues: [t3.small, t3.medium]
+  LinuxImage:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+  DbMasterPassword:
+    Type: String
+    NoEcho: true
+    MinLength: 16
+    MaxLength: 128
+    AllowedPattern: '[!#-.0-?A-~]+'
+    ConstraintDescription: Use printable ASCII excluding spaces, slashes, double quotes, and at signs.
+  PostgresVersion:
+    Type: String
+    Default: '17.12'
+    AllowedPattern: '17\.[0-9]+'
+    Description: PostgreSQL 17 minor version available in the assigned lab region
+  ReleaseId:
+    Type: String
+    Default: ''
+    AllowedPattern: '([a-f0-9]{40}|[a-f0-9]{64})?'
+    Description: Leave empty for initial DB setup. Then use the exact release ID in release.id.
+  ImagesSha256:
+    Type: String
+    Default: ''
+    AllowedPattern: '([a-f0-9]{64})?'
+    Description: Checksum of images.tar.gz from SHA256SUMS
+  InstallerSha256:
+    Type: String
+    Default: ''
+    AllowedPattern: '([a-f0-9]{64})?'
+    Description: Checksum of deploy.sh from SHA256SUMS
+
+Conditions:
+  HasRelease: {Fn::Not: [{Fn::Equals: [{Ref: ReleaseId}, '']}]}
+
+Rules:
+  RequireReleaseChecksums:
+    RuleCondition: {Fn::Not: [{Fn::Equals: [{Ref: ReleaseId}, '']}]}
+    Assertions:
+      - Assert:
+          Fn::And:
+            - Fn::Not: [{Fn::Equals: [{Ref: ImagesSha256}, '']}]
+            - Fn::Not: [{Fn::Equals: [{Ref: InstallerSha256}, '']}]
+        AssertDescription: Select both checksums for the specified release.
+
+Resources:
+  OriginSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: CloudFront ingress to the internal Yeonieum ALB
+      VpcId: {Ref: LabVpc}
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8080
+          SourcePrefixListId: {Ref: CloudFrontPrefixList}
+  ServerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Yeonieum container ingress from the internal ALB only
+      VpcId: {Ref: LabVpc}
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8080
+          SourceSecurityGroupId: {Ref: OriginSecurityGroup}
+  DatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: PostgreSQL access from the Yeonieum sandbox EC2 only
+      VpcId: {Ref: LabVpc}
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: {Ref: ServerSecurityGroup}
+  AppLoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Type: application
+      Scheme: internal
+      Subnets: {Ref: AppSubnets}
+      SecurityGroups: [{Ref: OriginSecurityGroup}]
+      LoadBalancerAttributes:
+        - {Key: idle_timeout.timeout_seconds, Value: '65'}
+  AppTargets:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: {Ref: LabVpc}
+      TargetType: instance
+      Protocol: HTTP
+      Port: 8080
+      HealthCheckPath: /api/health
+      HealthCheckIntervalSeconds: 15
+      HealthyThresholdCount: 2
+      Matcher: {HttpCode: '200'}
+      TargetGroupAttributes:
+        - {Key: deregistration_delay.timeout_seconds, Value: '30'}
+  AppListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: {Ref: AppLoadBalancer}
+      Port: 8080
+      Protocol: HTTP
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: {Ref: AppTargets}
+  AppLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: {Ref: LinuxImage}
+        InstanceType: {Ref: InstanceType}
+        CreditSpecification: {CpuCredits: standard}
+        IamInstanceProfile: {Name: {Ref: ExistingInstanceProfile}}
+        MetadataOptions:
+          HttpEndpoint: enabled
+          HttpTokens: required
+          HttpPutResponseHopLimit: 2
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            AssociatePublicIpAddress: false
+            Groups: [{Ref: ServerSecurityGroup}]
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              DeleteOnTermination: true
+              Encrypted: true
+              VolumeSize: 20
+              VolumeType: gp2
+        UserData:
+          Fn::Base64:
+            Fn::Sub: |
+              #!/bin/bash
+              set -euo pipefail
+              systemctl enable --now amazon-ssm-agent
+              dnf install -y docker postgresql17
+              systemctl enable --now docker
+              install -d -m 0700 /etc/yeonieum
+              if [[ -z '${ReleaseId}' ]]; then
+                exit 0
+              fi
+
+              umask 077
+              region='${AWS::Region}'
+              release='s3://${Releases}/releases/${ReleaseId}'
+              password=$(mktemp /etc/yeonieum/.rds-password.XXXXXXXX)
+              installer=$(mktemp /etc/yeonieum/.deploy.XXXXXXXX)
+              trap 'rm -f -- "$installer" "$password"' EXIT
+              aws ssm get-parameter --region "$region" --name '/yeonieum/${AWS::StackName}/database-password' \
+                --with-decryption --query 'Parameter.Value' --output json \
+                | python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin))' > "$password"
+              chown 10001:10001 "$password"
+              chmod 0400 "$password"
+              mv -- "$password" /etc/yeonieum/rds-password
+              cat > /etc/yeonieum/sandbox.env <<'CONFIG'
+              AWS_REGION=${AWS::Region}
+              YEONIEUM_MODE=sandbox
+              YEONIEUM_PUBLIC_ORIGIN=https://${Web.DomainName}
+              YEONIEUM_DATABASE_URL=host=${Database.Endpoint.Address} dbname=yeonieum user=yeonieum_app sslmode=verify-full sslrootcert=/etc/ssl/certs/rds-global-bundle.pem
+              YEONIEUM_POSTGRES_PASSWORD_FILE=/run/secrets/rds-password
+              YEONIEUM_STORAGE_ROOT=/var/lib/yeonieum
+              YEONIEUM_S3_BUCKET=${Files}
+              YEONIEUM_DYNAMODB_TABLE=${OfficialCalendar}
+              YEONIEUM_EXTERNAL_SYNC=0
+              CONFIG
+              aws s3 cp "$release/deploy-${InstallerSha256}.sh" "$installer" --region "$region" --only-show-errors
+              printf '%s  %s\n' '${InstallerSha256}' "$installer" | sha256sum --check --status
+              bash "$installer" "$release" '${ReleaseId}' '${ImagesSha256}'
+  AppFleet:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn: AppListener
+    Properties:
+      VPCZoneIdentifier: {Ref: AppSubnets}
+      LaunchTemplate:
+        LaunchTemplateId: {Ref: AppLaunchTemplate}
+        Version: {Fn::GetAtt: [AppLaunchTemplate, LatestVersionNumber]}
+      MinSize: '1'
+      MaxSize: '2'
+      HealthCheckType: {Fn::If: [HasRelease, ELB, EC2]}
+      HealthCheckGracePeriod: 600
+      DefaultInstanceWarmup: 120
+      TargetGroupARNs: [{Ref: AppTargets}]
+      MetricsCollection:
+        - Granularity: 1Minute
+          Metrics: [GroupDesiredCapacity, GroupInServiceInstances]
+      Tags:
+        - Key: Name
+          Value: {Fn::Sub: '${AWS::StackName}-app'}
+          PropagateAtLaunch: true
+  AppTrafficScaling:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Condition: HasRelease
+    DependsOn: AppListener
+    Properties:
+      AutoScalingGroupName: {Ref: AppFleet}
+      PolicyType: TargetTrackingScaling
+      TargetTrackingConfiguration:
+        TargetValue: 120
+        PredefinedMetricSpecification:
+          PredefinedMetricType: ALBRequestCountPerTarget
+          ResourceLabel:
+            Fn::Join:
+              - /
+              - - Fn::GetAtt: [AppLoadBalancer, LoadBalancerFullName]
+                - Fn::GetAtt: [AppTargets, TargetGroupFullName]
+  DatabaseSubnetsGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Private subnets for sandbox PostgreSQL
+      SubnetIds: {Ref: DatabaseSubnets}
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Metadata:
+      cfn-lint:
+        config:
+          # The lab lists IAM as read-only and does not include Secrets Manager.
+          ignore_checks: [W1011]
+    Properties:
+      DBInstanceClass: db.t3.micro
+      Engine: postgres
+      EngineVersion: {Ref: PostgresVersion}
+      DBName: yeonieum
+      MasterUsername: yeonieum_admin
+      MasterUserPassword: {Ref: DbMasterPassword}
+      DBSubnetGroupName: {Ref: DatabaseSubnetsGroup}
+      VPCSecurityGroups: [{Ref: DatabaseSecurityGroup}]
+      AllocatedStorage: '20'
+      StorageType: gp2
+      StorageEncrypted: true
+      PubliclyAccessible: false
+      MultiAZ: false
+      MonitoringInterval: 0
+      BackupRetentionPeriod: 1
+  Files:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      VersioningConfiguration: {Status: Enabled}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+  Releases:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: CleanUpIncompleteUploads
+            Status: Enabled
+            Prefix: releases/
+            AbortIncompleteMultipartUpload: {DaysAfterInitiation: 1}
+  OfficialCalendar:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: cache_key
+          AttributeType: S
+      KeySchema:
+        - AttributeName: cache_key
+          KeyType: HASH
+  Origin:
+    Type: AWS::CloudFront::VpcOrigin
+    DependsOn: AppListener
+    Properties:
+      VpcOriginEndpointConfig:
+        Arn: {Ref: AppLoadBalancer}
+        Name: {Fn::Sub: '${AWS::StackName}-app'}
+        HTTPPort: 8080
+        HTTPSPort: 443
+        OriginProtocolPolicy: http-only
+        OriginSSLProtocols: [TLSv1.2]
+  Web:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Origins:
+          - Id: PrivateApp
+            DomainName: {Fn::GetAtt: [AppLoadBalancer, DNSName]}
+            VpcOriginConfig:
+              VpcOriginId: {Fn::GetAtt: [Origin, Id]}
+              OriginReadTimeout: 60
+        DefaultCacheBehavior:
+          TargetOriginId: PrivateApp
+          ViewerProtocolPolicy: https-only
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+          CachedMethods: [GET, HEAD]
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
+          Compress: true
+        CacheBehaviors:
+          - PathPattern: /assets/*
+            TargetOriginId: PrivateApp
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e8864e58f6
+            Compress: true
+        CustomErrorResponses:
+          - {ErrorCode: 403, ErrorCachingMinTTL: 0}
+          - {ErrorCode: 404, ErrorCachingMinTTL: 0}
+          - {ErrorCode: 500, ErrorCachingMinTTL: 0}
+          - {ErrorCode: 502, ErrorCachingMinTTL: 0}
+          - {ErrorCode: 503, ErrorCachingMinTTL: 0}
+          - {ErrorCode: 504, ErrorCachingMinTTL: 0}
+        ViewerCertificate: {CloudFrontDefaultCertificate: true}
+
+Outputs:
+  AutoScalingGroupName:
+    Value: {Ref: AppFleet}
+  LoadBalancerMetricDimension:
+    Value: {Fn::GetAtt: [AppLoadBalancer, LoadBalancerFullName]}
+  TargetGroupMetricDimension:
+    Value: {Fn::GetAtt: [AppTargets, TargetGroupFullName]}
+  AppTargetGroupArn:
+    Value: {Ref: AppTargets}
+  DatabasePasswordParameter:
+    Value: {Fn::Sub: '/yeonieum/${AWS::StackName}/database-password'}
+  DatabaseEndpoint:
+    Value: {Fn::GetAtt: [Database, Endpoint.Address]}
+  DatabaseInstanceId:
+    Value: {Ref: Database}
+  FileBucket:
+    Value: {Ref: Files}
+  ReleaseBucket:
+    Value: {Ref: Releases}
+  CalendarTable:
+    Value: {Ref: OfficialCalendar}
+  SiteOrigin:
+    Value: {Fn::Sub: 'https://${Web.DomainName}'}

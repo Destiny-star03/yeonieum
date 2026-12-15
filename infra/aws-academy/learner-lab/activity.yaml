@@ -1,0 +1,147 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Yeonieum activity-log consumer for the Learner Lab. SNS fan-out delivers every outbox event to the
+  base stack's ActivityQueue; this Lambda reads it and writes one item per event to the ActivityLog
+  DynamoDB table. Separate from base (data) and compute (servers) so it can be created or deleted alone.
+
+Parameters:
+  BaseStackName:
+    Type: String
+    Default: yeonieum-base
+  LabRoleName:
+    Type: String
+    Default: LabRole
+    Description: Pre-created Learner Lab role (IAM roles cannot be created in the lab)
+
+Resources:
+  ActivityConsumerLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: {Fn::Sub: '/aws/lambda/${AWS::StackName}-consumer'}
+      RetentionInDays: 14
+
+  ActivityConsumer:
+    Type: AWS::Lambda::Function
+    DependsOn: ActivityConsumerLogs
+    Properties:
+      FunctionName: {Fn::Sub: '${AWS::StackName}-consumer'}
+      Runtime: python3.12
+      Handler: index.handler
+      Role: {Fn::Sub: 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${LabRoleName}'}
+      Timeout: 30
+      MemorySize: 128
+      Environment:
+        Variables:
+          ACTIVITY_TABLE: {Fn::ImportValue: {Fn::Sub: '${BaseStackName}-ActivityLogTable'}}
+      Code:
+        # Keep in sync with tests/unit/test_activity_consumer.py, which runs this exact text.
+        ZipFile: |
+          """SQS (raw SNS delivery) -> DynamoDB activity log. IDs and kinds only, never titles."""
+          import json
+          import os
+          from datetime import datetime, timezone
+
+          import boto3
+
+          _client = None
+
+
+          def client():
+              global _client
+              if _client is None:
+                  _client = boto3.client("dynamodb")
+              return _client
+
+
+          def parse(record):
+              body = json.loads(record["body"])
+              if "TopicArn" in body and "Message" in body:  # non-raw SNS envelope
+                  body = json.loads(body["Message"])
+              event_id, kind = body["event_id"], body["kind"]
+              if not isinstance(event_id, str) or not isinstance(kind, str) or not event_id or not kind:
+                  raise ValueError("event_id and kind must be non-empty strings")
+              sent_ms = int(record.get("attributes", {}).get("SentTimestamp", "0"))
+              sent = datetime.fromtimestamp(sent_ms / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+              return event_id, kind, sent, body
+
+
+          def item(event_id, kind, sent, body, recorded):
+              org = body.get("org_id")
+              entry = {
+                  "pk": {"S": f"org#{org}" if org else f"kind#{kind}"},
+                  "sk": {"S": f"{sent}#{event_id}"},
+                  "event_id": {"S": event_id},
+                  "kind": {"S": kind},
+                  "sent_at": {"S": sent},
+                  "recorded_at": {"S": recorded},
+              }
+              if body.get("actor_id"):
+                  entry["actor_id"] = {"S": str(body["actor_id"])}
+              return entry
+
+
+          def handler(event, context=None):
+              table = os.environ["ACTIVITY_TABLE"]
+              recorded = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+              failures, written, duplicates = [], 0, 0
+              for record in event.get("Records", []):
+                  try:
+                      event_id, kind, sent, body = parse(record)
+                  except (KeyError, TypeError, ValueError):
+                      # A malformed message stays in the queue and reaches the DLQ after 5 tries.
+                      failures.append({"itemIdentifier": record["messageId"]})
+                      continue
+                  try:
+                      client().transact_write_items(
+                          TransactItems=[
+                              {"Put": {"TableName": table,
+                                       "Item": {"pk": {"S": f"event#{event_id}"}, "sk": {"S": "seen"},
+                                                "recorded_at": {"S": recorded}},
+                                       "ConditionExpression": "attribute_not_exists(pk)"}},
+                              {"Put": {"TableName": table, "Item": item(event_id, kind, sent, body, recorded)}},
+                          ]
+                      )
+                      written += 1
+                  except client().exceptions.TransactionCanceledException as error:
+                      reasons = [r.get("Code") for r in error.response.get("CancellationReasons", [])]
+                      if reasons and reasons[0] == "ConditionalCheckFailed":
+                          duplicates += 1  # already recorded: delete the copy
+                      else:
+                          failures.append({"itemIdentifier": record["messageId"]})
+                  except Exception:
+                      failures.append({"itemIdentifier": record["messageId"]})
+              print(json.dumps({"written": written, "duplicates": duplicates, "failed": len(failures)}))
+              return {"batchItemFailures": failures}
+
+  ActivityQueueSource:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      FunctionName: {Ref: ActivityConsumer}
+      EventSourceArn: {Fn::ImportValue: {Fn::Sub: '${BaseStackName}-ActivityQueueArn'}}
+      BatchSize: 10
+      MaximumBatchingWindowInSeconds: 5
+      FunctionResponseTypes: [ReportBatchItemFailures]
+      # The lab allows 10 concurrent Lambda executions in total; leave room for the rest.
+      # (Its dead-letter alarm lives in base next to the queue.)
+      ScalingConfig: {MaximumConcurrency: 2}
+
+  ActivityConsumerErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The activity consumer Lambda raised errors
+      AlarmActions: [{Fn::ImportValue: {Fn::Sub: '${BaseStackName}-AlertTopic'}}]
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{Name: FunctionName, Value: {Ref: ActivityConsumer}}]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+Outputs:
+  ConsumerFunctionName:
+    Value: {Ref: ActivityConsumer}
+  ConsumerLogGroup:
+    Value: {Ref: ActivityConsumerLogs}
