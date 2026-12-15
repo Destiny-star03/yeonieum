@@ -268,12 +268,12 @@ O-15 제안: 단체 소개·공지 페이지와 인수인계 문서를 간부가
 | 단계 | 상태 | 근거 |
 | --- | --- | --- |
 | 0~2 | **랩에서 확인(2026-12-11, us-east-1)** | 0단계 조회 결과: CloudFront 거부, LabRole·`AWSServiceRoleForAPIGateway` 있음, PostgreSQL 17.12 사용 가능. base는 1차 생성에 실패했고 수정 후 04:19 UTC에 완료했다(아래 기록). compute는 04:22 UTC에 완료했다. 실제로 생성된 자원은 VPC Link, 접근 로그, 대시보드다. 04:26 UTC에 HTTPS `/api/health`가 `{"status":"ok","mode":"sandbox","database":"postgresql"}`를 반환했다. ALB 대상 1대 `healthy`, 출처 없는 POST 403을 확인했다. RDS는 공개되지 않았고 암호화되어 있으며, 버킷 2개는 퍼블릭 차단 상태다. |
-| 3 | 검토 완료, 미구현 | 아래 검토 |
-| 4 | **자료 알림만 구현. 랩 배포(2026-12-11), SNS 발행 확인 대기** | 2026-12-11 C-27. 아래 "4단계 구현" 참고. 활동 로그 큐(Lambda 소비자)와 일정 알림의 큐 전환은 후속이다. |
+| 3 | **구현·랩 확인(2026-12-15)** | 아래 "3단계 구현". 업로드는 Presigned POST(정확한 크기, 5분), 8 MiB 넘는 다운로드는 권한 확인 뒤 서명된 S3 링크(2분)로 303. 서버 검증 단계는 30초 안에 끝나는 동기 처리다. 예산 증빙(multipart)은 아직 API 경유다. |
+| 4 | **자료 알림 + 활동 로그 소비자. 랩 확인(2026-12-15)** | 2026-12-11 C-27. 아래 "4단계 구현"과 "4단계 랩 확인" 참고. 활동 로그 소비자는 별도 스택 `activity.yaml`(Lambda)이다. 일정 알림의 큐 전환은 후속이다. |
 | 5 | 미착수 | WebSocket API·Lambda 템플릿과 앱 코드가 없다. DynamoDB 채팅 테이블만 있다. **후속** |
 | 6 | **임시: EC2가 갱신(랩 확인)** | 2026-12-11 사용자 선택(1번). compute의 `YEONIEUM_EXTERNAL_SYNC=1`로 EC2가 1시간마다 학교 학사일정을 가져와 DynamoDB 캐시에 쓴다. 09:58 UTC에 `school#2026`에 53건이 저장된 것을 확인했다. 이전에는 갱신 주체가 없어 캐시가 0건이었다. 공휴일은 인증키가 없어 연결 대기 상태다. 설계대로 EventBridge → Lambda로 옮기는 일은 **후속**이다. |
-| 7 | 스크립트·문서 준비, **랩 미실행** | [오토 스케일링 시연](AWS_ACADEMY_SCALING_DEMO.md), compute 대시보드, `scaling-demo.py`, `scaling-evidence.py` |
-| 8 | 미착수 | – |
+| 7 | **랩 실측(2026-12-15)** | [오토 스케일링 시연](AWS_ACADEMY_SCALING_DEMO.md) 절차대로 `scaling-demo.py`로 초당 10건을 20분(12,011건 성공, 실패 0) 보냈다. 07:15:27 UTC 상향 경보 → 07:15:33 원하는 용량 1→2(원인: 경보가 정책 실행, 수동 변경 없음) → 07:17:39 EC2 실행 → 07:20 정상 대상 2대. 이후 대상당 300건/분으로 경보가 유지됐지만 최대 2대에서 멈췄다. 경보 판단 3분(07:12~07:14) 중 앞 2분은 자료 업로드·열람 확인 요청이었다(부하 시작 07:14:22). 이어서 임시 스크립트로 초당 80건을 3분 보내 API Gateway 스테이지 한도(50/s, 버스트 100)를 확인했다: API Gateway 4xx(429) 5,272건, 대상 5xx 0, CPU 최대 3%. 부하 종료(07:37:36) 뒤 07:55:32에 하향 경보가 정책을 실행해 2→1대로 줄었다(07:56:32 완료). 증거는 Git 제외 `local-data/scaling-evidence-20261215/`(summary.md, evidence.json, 분별 CSV, CloudWatch 그래프)와 `local-data/scaling-capture-20261215/load.log`. 콘솔 화면 캡처는 별도로 남긴다. |
+| 8 | **1회 수행(2026-12-15)** | 아래 "8단계 훈련 기록". |
 | 9 | 결정 완료(C-26), 미구현 | 6.11 |
 
 **0~2단계에서 로컬로 확인한 항목**
@@ -314,7 +314,31 @@ O-15 제안: 단체 소개·공지 페이지와 인수인계 문서를 간부가
   - 소비자 롱 폴링이 동작하는 것을 확인했다. 09:54~09:59 구간의 `NumberOfEmptyReceives`가 2였다.
   - SNS 발행과 알림 생성은 실제 업로드로 확인해야 한다.
 
-**3단계 검토: S3 직접 업로드·다운로드 (다음 구현 우선순위)**
+**4단계 랩 확인 (2026-12-15, us-east-1)**
+
+- **SNS 발행**: 가상 담당 선생님 계정으로 학과협의회·총학생회에 자료 72개를 올렸다(07:09~07:12 UTC). 07:00 이후 SNS `NumberOfMessagesPublished` 72, 구독 2곳 `NumberOfNotificationsDelivered` 144, 실패 0.
+- **알림 큐**: Notify 큐 받음 72 → 꺼냄 72 → 삭제 72, DLQ 0. 앱에서 가상 학회장(학과협의회)·가상 학생회장(총학생회)에게 알림 각 36건, 다른 단체의 가상 국장(신문방송국)에게 0건.
+- **활동 로그 소비자 추가**: [activity.yaml](../infra/aws-academy/learner-lab/activity.yaml)로 `yeonieum-activity` 스택을 만들었다(LabRole, Python 3.12, 배치 10, 최대 동시성 2, 부분 실패 보고). 소비자가 없어 쌓여 있던 72건을 처리해 DynamoDB `ActivityLog`에 72건(`kind#document.notify`)을 기록했고 큐·DLQ는 0이다. 이미 처리한 이벤트를 다시 보내자 `{"written": 0, "duplicates": 1}`로 한 번만 기록됐다(처리 표시와 기록을 한 트랜잭션으로 쓴다). DLQ 경보와 Lambda 오류 경보를 둔다.
+- **기록 내용**: 메시지가 `event_id`·`kind`만 담으므로 활동 기록도 이벤트 ID·종류·발행·기록 시각뿐이다. 단체·행위자 ID를 메시지에 더하면(제목 등은 계속 제외) 소비자는 `org#<단체>` 키와 `actor_id`로 기록한다. 이 확장과 화면 조회는 새 릴리스가 필요해 후속이다.
+- **검증**: `tests/unit/test_activity_consumer.py`가 템플릿에 들어 있는 코드를 그대로 실행해 원문·SNS 봉투 메시지, 중복, 잘못된 메시지·일시 실패의 재시도를 확인한다. cfn-lint 1.61.0 통과.
+
+**3단계 구현 (2026-12-15)**
+
+- 코드: `modules/documents/storage.py`(`direct_upload`, `open_staged`, `drop_staged`, `download_url`), `router.py`(`POST /api/documents/uploads/{id}/complete`, 대기 중 세션 조회 시 새 양식), 웹 `features/documents/api.ts`. 로컬 모드는 기존 PUT 경로 그대로다.
+- 흐름: 세션 등록 → S3 `staging/<id>`로 브라우저가 직접 POST(204) → `complete`에서 서버가 크기·SHA-256·형식을 다시 확인하고 `documents/<key>`로 올린 뒤 READY. 실패하면 REJECTED, staging은 지우고(남으면 1일 수명 규칙) 자료는 등록하지 않는다.
+- 테스트: `apps/api/tests/test_direct_transfer.py`(가짜 S3) 5개, API 전체 250개 통과, E2E 17개(자료실·카드·인수인계·AI) 통과.
+- 랩 확인: 릴리스 `feca78bf…`(로컬 빌드, 미커밋 변경 포함)로 compute를 업데이트하고 EC2를 교체했다(사람이 한 교체, 결과로 세지 않음). 10 MB 제한에 막혔던 57.2 MB·26.8 MB 발표 자료 3개를 두 단체에 올렸다(S3 POST 204, 완료 READY). 자기 단체 계정은 303 → S3 200, 원본과 SHA-256 일치, `attachment` 헤더. 다른 단체 계정은 404로 링크가 발급되지 않았다. S3 CORS 사전 요청도 API 출처로 허용됐다.
+
+**8단계 훈련 기록 (2026-12-15)**
+
+- RDS: 수동 스냅샷(08:12 UTC) → 같은 DB 서브넷 그룹·보안 그룹·비공개로 복원(약 6분) → EC2에서 Session Manager로 두 DB를 조회했다. 계정 6 · 자료 73 · 버전 73 · 폴더 28 · 감사 136으로 같았다. 복원한 DB와 수동 스냅샷은 삭제했다.
+- S3: 자료 버킷 `drill/`에 v1·v2를 올리고 삭제(삭제 표시) → 조회 404 → v1 버전을 copy-object로 현재 버전으로 되살림 → SHA-256 일치. 훈련 객체의 모든 버전과 삭제 표시를 지웠다.
+
+**경보 알림 (2026-12-15)**: base에 `AlertTopic`(SNS)과 선택 매개변수 `AlertEmail`(메일 구독, 수신 확인 필요)을 두고 base·compute·activity의 경보 5개(알림·활동 DLQ, 활동 Lambda 오류, 정상 대상 0, 대상 5xx 10건/5분 신규)를 연결했다. 변경 세트로 RDS·S3 변경이 없음을 확인한 뒤 적용했다. 메일 주소는 아직 받지 않았다.
+
+**학교 LLM 키 (2026-12-15)**: Secrets Manager `yeonieum/ai-api-key`를 compute `AiKeySecret`으로 넘겨 EC2가 `/etc/yeonieum/ai-api-key`(10001, 0400)로 쓰고 컨테이너에 읽기 전용으로 붙인다. 앱은 키를 읽었지만(`mode: api`) **학교 서버 앞 Cloudflare가 AWS(IAD)에서 온 요청을 봇 확인으로 403 처리**한다(`cf-mitigated: challenge`, 한국 PC에서는 401). 학교 서버 관리자가 NAT 공인 IP를 허용해야 하며, NAT는 compute를 새로 만들 때마다 IP가 바뀌므로 허용을 받으면 EIP를 base로 옮긴다. 그전까지 AWS의 AI 자료 찾기는 본문 발췌로 동작한다.
+
+**3단계 검토: S3 직접 업로드·다운로드 (구현 전 설계 기록)**
 
 - 현재 일반 자료는 2단계로 올린다.
   1. `POST /api/documents/uploads`로 크기·SHA-256·메타데이터를 등록한다(PENDING, 30분).

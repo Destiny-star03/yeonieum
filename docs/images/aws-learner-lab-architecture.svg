@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 900" role="img" aria-label="연이음 AWS 구성도. 사용자가 HTTPS로 API Gateway에 접속하면 VPC Link와 내부 ALB를 거쳐 Auto Scaling 그룹의 EC2로 요청이 간다. EC2는 RDS, S3, DynamoDB를 사용한다. 대상당 요청 수가 CloudWatch 경보를 거쳐 EC2를 1대에서 2대로 늘린다." width="1400" height="900"><style>:root,svg{--d-bg:#FFFFFF;--d-fg:#18212C;--d-muted:#4F5B6A;--d-line:#6E7A89;--d-cloud:#232F3E;--d-pub:#F2F8EA;--d-priv:#EAF6F6;--d-accent:#C2255C}
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 900" role="img" aria-label="연이음 AWS 구성도. 사용자가 HTTPS로 API Gateway에 접속하면 VPC Link와 내부 ALB를 거쳐 Auto Scaling 그룹의 EC2로 요청이 간다. EC2는 RDS, S3, DynamoDB를 사용하고, 자료 이벤트는 SNS에서 알림 큐와 활동 큐로 나뉘어 활동 큐는 Lambda가 DynamoDB에 기록한다. 대상당 요청 수가 CloudWatch 경보를 거쳐 EC2를 1대에서 2대로 늘린다." width="1400" height="900"><style>:root,svg{--d-bg:#FFFFFF;--d-fg:#18212C;--d-muted:#4F5B6A;--d-line:#6E7A89;--d-cloud:#232F3E;--d-pub:#F2F8EA;--d-priv:#EAF6F6;--d-accent:#C2255C}
 .bg{fill:var(--d-bg)}
 .g-cloud{fill:none;stroke:var(--d-cloud);stroke-width:1.6}
 .g-region{fill:none;stroke:#00A4A6;stroke-width:1.4;stroke-dasharray:6 4}
@@ -8,6 +8,7 @@
 .g-priv{fill:var(--d-priv);stroke:#00A4A6;stroke-width:1.4}
 .g-sg{fill:none;stroke:#DD344C;stroke-width:1.2;stroke-dasharray:5 4}
 .g-asg{fill:none;stroke:#ED7100;stroke-width:1.5;stroke-dasharray:7 4}
+.g-msg{fill:none;stroke:#E7157B;stroke-width:1.4}
 .g-later{fill:none;stroke:var(--d-line);stroke-width:1.2;stroke-dasharray:5 4}
 .k-net{fill:#8C4FFF}.k-cmp{fill:#ED7100}.k-db{fill:#C925D1}.k-sto{fill:#7AA116}
 .k-mgmt{fill:#E7157B}.k-sec{fill:#DD344C}.k-teal{fill:#00A4A6}.k-ink{fill:#232F3E}
@@ -62,8 +63,8 @@ text{font-family:'Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif
 <g transform="translate(370,680) scale(0.5833)"><rect width="48" height="48" class="k-teal"/><g class="gl"><path d="M17,22 V16 A7,7 0 0 1 31,16 V22"/><rect x="12" y="22" width="24" height="17" rx="2"/></g></g>
 <text x="406" y="698" class="gt" text-anchor="start">Private subnet · DB</text>
 <text x="406" y="712" class="gs" text-anchor="start">10.20.20.0/24 · 10.20.21.0/24</text>
-<rect x="1116" y="700" width="236" height="128" class="g-later"/>
-<text x="1128" y="718" class="gs" text-anchor="start">자원만 생성 · 앱 연동 후속</text>
+<rect x="1106" y="700" width="256" height="128" rx="6" class="g-msg"/>
+<text x="1118" y="718" class="gs" text-anchor="start">자료 알림 · 활동 로그 · 랩 확인</text>
 <text x="700" y="262" class="ls2" text-anchor="start">vpclink-sg → alb-sg</text>
 <text x="870" y="262" class="ls" text-anchor="start">:8080</text>
 <text x="700" y="282" class="ls2" text-anchor="start">alb-sg → app-sg</text>
@@ -85,7 +86,9 @@ text{font-family:'Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif
 <polyline points="590,246 590,136" class="e" marker-end="url(#ah)"/>
 <polyline points="614,98 1170,98 1170,174" class="e" marker-end="url(#ah)"/>
 <polyline points="1170,98 1290,98 1290,174" class="e" marker-end="url(#ah)"/>
-<polyline points="1194,760 1264,760" class="e dash" marker-end="url(#ah)"/>
+<polyline points="1164,760 1206,760" class="e" marker-end="url(#ah)"/>
+<polyline points="1254,760 1296,760" class="e" marker-end="url(#ah)"/>
+<polyline points="1320,736 1320,620 1206,620" class="e" marker-end="url(#ah)"/>
 <polyline points="395,568 266,568" class="ea" marker-end="url(#aa)"/>
 <polyline points="266,608 395,608" class="ea" marker-end="url(#aa)"/>
 <g transform="translate(46,401)"><circle cx="24" cy="14" r="8" class="person"/><path d="M8,44 A16,14 0 0 1 40,44 Z" class="person"/></g>
@@ -127,7 +130,7 @@ text{font-family:'Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif
 <text x="1180" y="578" class="ls" text-anchor="middle">자료 · 릴리스 버킷</text>
 <g transform="translate(1156.0,596.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-db"/><g class="gl"><ellipse cx="24" cy="12" rx="12" ry="4"/><path d="M12,12 V36 A12,4 0 0 0 36,36 V12"/><path d="M12,20 A12,4 0 0 0 36,20"/><path d="M12,28 A12,4 0 0 0 36,28"/></g></g>
 <text x="1180" y="663" class="lt" text-anchor="middle">DynamoDB</text>
-<text x="1180" y="678" class="ls" text-anchor="middle">공식 일정 캐시</text>
+<text x="1180" y="678" class="ls" text-anchor="middle">일정 캐시 · 활동 로그</text>
 <g transform="translate(1146.0,176.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-sec"/><g class="gl"><path d="M17,22 V16 A7,7 0 0 1 31,16 V22"/><rect x="12" y="22" width="24" height="17" rx="2"/><circle cx="24" cy="29" r="2"/><line x1="24" y1="31" x2="24" y2="34"/></g></g>
 <text x="1170" y="243" class="lt" text-anchor="middle">Secrets Manager</text>
 <text x="1170" y="258" class="ls" text-anchor="middle">DB 비밀번호</text>
@@ -139,13 +142,16 @@ text{font-family:'Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif
 <text x="240" y="646" class="ls" text-anchor="middle">경보 · 대시보드 · 로그</text>
 <g transform="translate(216.0,716.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-mgmt"/><g class="gl"><rect x="10" y="9" width="28" height="7" rx="1.5"/><rect x="10" y="20.5" width="28" height="7" rx="1.5"/><rect x="10" y="32" width="28" height="7" rx="1.5"/></g></g>
 <text x="240" y="783" class="lt" text-anchor="middle">CloudFormation</text>
-<text x="240" y="798" class="ls" text-anchor="middle">base 상시 · compute 시연</text>
-<g transform="translate(1146.0,736.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-mgmt"/><g class="gl"><circle cx="13" cy="24" r="4"/><path d="M21,15 A12,12 0 0 1 21,33"/><path d="M27,10 A18,18 0 0 1 27,38"/><path d="M33,6 A24,24 0 0 1 33,42"/></g></g>
-<text x="1170" y="802" class="lt" text-anchor="middle">SNS</text>
-<text x="1170" y="817" class="ls" text-anchor="middle">이벤트 토픽</text>
-<g transform="translate(1266.0,736.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-mgmt"/><g class="gl"><rect x="7" y="16" width="9" height="11" rx="1"/><rect x="19.5" y="16" width="9" height="11" rx="1"/><rect x="32" y="16" width="9" height="11" rx="1"/><line x1="7" y1="35" x2="40" y2="35"/><polyline points="36,31 40,35 36,39"/></g></g>
-<text x="1290" y="802" class="lt" text-anchor="middle">SQS + DLQ</text>
-<text x="1290" y="817" class="ls" text-anchor="middle">알림 · 활동 로그</text>
+<text x="240" y="798" class="ls" text-anchor="middle">base · compute · activity</text>
+<g transform="translate(1116.0,736.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-mgmt"/><g class="gl"><circle cx="13" cy="24" r="4"/><path d="M21,15 A12,12 0 0 1 21,33"/><path d="M27,10 A18,18 0 0 1 27,38"/><path d="M33,6 A24,24 0 0 1 33,42"/></g></g>
+<text x="1140" y="802" class="lt" text-anchor="middle">SNS</text>
+<text x="1140" y="817" class="ls" text-anchor="middle">이벤트 토픽</text>
+<g transform="translate(1206.0,736.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-mgmt"/><g class="gl"><rect x="7" y="16" width="9" height="11" rx="1"/><rect x="19.5" y="16" width="9" height="11" rx="1"/><rect x="32" y="16" width="9" height="11" rx="1"/><line x1="7" y1="35" x2="40" y2="35"/><polyline points="36,31 40,35 36,39"/></g></g>
+<text x="1230" y="802" class="lt" text-anchor="middle">SQS + DLQ</text>
+<text x="1230" y="817" class="ls" text-anchor="middle">알림 · 활동</text>
+<g transform="translate(1296.0,736.0) scale(1.0000)"><rect width="48" height="48" rx="7" class="k-cmp"/><g class="gl"><polyline points="12,39 22,21"/><polyline points="17,9 23,9 37,39"/></g></g>
+<text x="1320" y="802" class="lt" text-anchor="middle">Lambda</text>
+<text x="1320" y="817" class="ls" text-anchor="middle">활동 기록</text>
 <text x="155" y="417" class="el" text-anchor="middle">HTTPS</text>
 <text x="345" y="417" class="el" text-anchor="middle">사설 통합</text>
 <text x="534" y="417" class="el" text-anchor="middle">:8080</text>
@@ -166,4 +172,4 @@ text{font-family:'Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif
 <line x1="370" y1="862" x2="412" y2="862" class="ea" marker-end="url(#aa)"/>
 <text x="420" y="866" class="ls" text-anchor="start">오토 스케일링 루프 (① 지표 → ② 경보·확장)</text>
 <rect x="690" y="853" width="40" height="18" class="g-later"/>
-<text x="738" y="866" class="ls" text-anchor="start">확장 시 생기는 자원 · 앱 연동 후속</text></svg>
+<text x="738" y="866" class="ls" text-anchor="start">확장 시 생기는 자원</text></svg>
