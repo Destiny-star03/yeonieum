@@ -555,11 +555,30 @@ test("단체를 여러 개 또는 전체 선택해 일정 한 건을 공유한�
   expect(
     joint.calendars.map((target: { org_id: string }) => target.org_id),
   ).toEqual(["council", "student"]);
-  const chip = calendar.getByRole("button", {
-    name: `가상 공동 일정 일정 열기 · ${today}`,
-    exact: true,
-  });
-  await expect(chip).toHaveCount(1);
+  const chipName = `가상 공동 일정 일정 열기 · ${today}`;
+  const popover = page.locator(".cal-month-popover");
+  // Earlier tests can fill today's cell and fold the chip into "N개 더 보기".
+  // That list shows every event of the day, so count there when it exists.
+  const expectChip = async (count: number) => {
+    await expect(async () => {
+      if (await popover.count()) await page.keyboard.press("Escape");
+      await expect(popover).toHaveCount(0);
+      const more = calendar.locator(
+        `.notion-month [data-date="${today}"] .cal-month-more`,
+      );
+      const named = { name: chipName, exact: true };
+      let shown = calendar.getByRole("button", named);
+      if (await more.count()) {
+        await more.click();
+        await expect(popover).toHaveCount(1);
+        shown = popover.getByRole("button", named);
+      }
+      expect(await shown.count()).toBe(count);
+    }).toPass({ timeout: 10_000 });
+    if (await popover.count()) await page.keyboard.press("Escape");
+    await expect(popover).toHaveCount(0);
+  };
+  await expectChip(1);
   const councilEye = calendar.getByRole("button", {
     name: "학과협의회 일정 표시",
     exact: true,
@@ -569,11 +588,11 @@ test("단체를 여러 개 또는 전체 선택해 일정 한 건을 공유한�
     exact: true,
   });
   await councilEye.click();
-  await expect(chip).toHaveCount(1);
+  await expectChip(1);
   await studentEye.click();
-  await expect(chip).toHaveCount(0);
+  await expectChip(0);
   await councilEye.click();
-  await expect(chip).toHaveCount(1);
+  await expectChip(1);
 
   await add.click();
   await editor.getByLabel("일정 제목").fill("가상 전체 단체 일정");
