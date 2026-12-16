@@ -1,6 +1,6 @@
 # AWS Learner Lab 3계층 설계안
 
-2026-12-10 사용자 요청: AWS Academy **Learner Lab**에서 쓸 수 있는 서비스로 연이음 인수인계 웹사이트를 구성한다. 이 문서는 요청한 항목의 가능 여부, 적용할 모범사례, 구현 순서를 정리한다. 상태는 **P(보완 제안)**이며 사용자 확정(C)이 아니다. AWS 자원 생성, 실제 랩 검증, 커밋·푸시는 아직 하지 않았다. 아래 수치와 판단은 2026-06-24판 Learner Lab 안내문과 AWS 공개 문서를 기준으로 한다. 실제 허용 여부는 랩에서 다시 확인한다.
+2026-12-10 사용자 요청: AWS Academy **Learner Lab**에서 쓸 수 있는 서비스로 연이음 인수인계 웹사이트를 구성한다. 이 문서는 요청한 항목의 가능 여부, 적용할 모범사례, 구현 순서를 정리한다. 상태는 **P(보완 제안)**이며 사용자 확정(C)이 아니다. 아래 수치와 판단은 2026-06-24판 Learner Lab 안내문과 AWS 공개 문서를 기준으로 했다. 2026-12-11~15에 사용자 승인으로 us-east-1 랩에 배포해 확인한 결과는 9절 '진행 상태'에 있다. 랩에서 직접 확인하지 않은 항목은 그렇게 표시한다.
 
 기존 [AWS Academy 배포 절차](AWS_ACADEMY_DEPLOYMENT.md)와 [infra/aws-academy/stack.yaml](../infra/aws-academy/stack.yaml)은 Cloud Architecting 샌드박스용이며 CloudFront를 사용한다. Learner Lab에서는 이 문서의 차이점(8절)을 먼저 반영한다.
 
@@ -9,7 +9,7 @@
 | 제약 | 영향 | 대응 |
 | --- | --- | --- |
 | 리전은 `us-east-1`, `us-west-2`만 사용 가능 | 다른 리전의 콘솔·API는 오류 | `us-east-1` 사용. `vockey`는 이 리전에만 있음 |
-| **CloudFront와 Cognito가 허용 목록에 없음** | 기존 스택의 CloudFront 기본 HTTPS 주소를 쓸 수 없음. 관리형 로그인도 쓸 수 없음 | **API Gateway 기본 HTTPS 주소**로 진입. 로그인은 앱 자체 인증 유지 |
+| **CloudFront 사용 불가**(랩에서 호출해 거부 확인). Cognito는 안내문 목록에 없었고 랩에서 직접 확인하지 않음 | 기존 스택의 CloudFront 기본 HTTPS 주소를 쓸 수 없음 | **API Gateway 기본 HTTPS 주소**로 진입. 로그인은 앱 자체 인증 유지(Cognito 위임은 후속 검토) |
 | Route 53 도메인 등록 불가 | ACM 인증서를 검증할 도메인이 없어 ALB에 HTTPS를 붙이기 어려움 | ALB는 내부용(HTTP)으로 두고 외부 TLS는 API Gateway가 종료 |
 | IAM 역할·사용자 생성 불가 (서비스 연결 역할은 가능) | 서비스별 최소 권한 역할을 만들 수 없음 | EC2는 `LabInstanceProfile`, Lambda·API Gateway·EventBridge는 `LabRole` 사용. 리소스 정책으로 범위를 보완 |
 | EC2는 nano~large, 리전당 동시 9대·32 vCPU 이하. **20대 이상이면 계정 비활성화** | 오토스케일링 최대치를 작게 고정해야 함 | ASG 최소 1, 최대 2(시연용 3까지) |
@@ -25,7 +25,7 @@
 
 | # | 요청 | 판정 | 모범사례 적용안 | 현재 코드 |
 | --- | --- | --- | --- | --- |
-| 1 | 로그인 → 해시 → RDS | ✅ | 비밀번호는 Argon2id로 저장. 세션은 불투명 토큰이며 DB에는 SHA-256만 저장. 로그인 시도 제한과 HttpOnly·Secure 쿠키 사용. Cognito는 쓸 수 없으므로 자체 인증 유지 | `pwdlib[argon2]` 적용, 세션 해시 저장, PostgreSQL 어댑터 있음 |
+| 1 | 로그인 → 해시 → RDS | ✅ | 비밀번호는 Argon2id로 저장. 세션은 불투명 토큰이며 DB에는 SHA-256만 저장. 로그인 시도 제한과 HttpOnly·Secure 쿠키 사용. 설계 당시 Cognito가 안내문 목록에 없어 자체 인증 유지(랩 미확인) | `pwdlib[argon2]` 적용, 세션 해시 저장, PostgreSQL 어댑터 있음 |
 | 2 | 자료 저장 S3 | ✅ / ⚠️ | 비공개 버킷, 버전 관리, SSE, 퍼블릭 차단. **일반 자료(파일당 200 MiB)와 증빙(50 MiB)은 Presigned POST로 브라우저가 S3에 직접 업로드**하고, 서버가 크기·체크섬·형식을 검증한 뒤 READY로 전환. 다운로드는 권한 확인 후 짧은 Presigned GET | API가 `put_object`로 중계하고 EC2를 거쳐 다운로드함. API Gateway의 10 MB 한도 때문에 변경 필요(6.2) |
 | 2 | 오토스케일링 | ✅ | 시작 템플릿, 두 AZ의 프라이빗 서브넷, ALB 상태 확인, `ALBRequestCountPerTarget` 목표 추적, IMDSv2, 최대 2대 | `stack.yaml`에 구현됨 |
 | 2 | 로드밸런서 | ✅ | **internal ALB**. 외부 진입은 API Gateway VPC Link로만 허용. 보안 그룹 체인 VPC Link → ALB → EC2 → RDS | internal ALB 있음. 앞단이 CloudFront이므로 교체 필요 |
@@ -234,7 +234,7 @@ O-15 제안: 단체 소개·공지 페이지와 인수인계 문서를 간부가
 
 ## 8. 기존 `infra/aws-academy/stack.yaml`과의 차이
 
-아래 변경은 [learner-lab/base.yaml](../infra/aws-academy/learner-lab/base.yaml)과 [learner-lab/compute.yaml](../infra/aws-academy/learner-lab/compute.yaml)에 반영했다. 2026-12-10에 작성하고 2026-12-11에 첫 배포 흐름을 보완했다. 상태는 cfn-lint 통과와 로컬 리허설까지이며, 실제 랩 생성은 아직 검증하지 않았다. 단, WebSocket API·Lambda·EventBridge Scheduler는 앱 코드가 생긴 뒤(9절 5·6단계) 추가한다. 기존 `stack.yaml`은 Cloud Architecting 샌드박스용으로 남겨 둔다.
+아래 변경은 [learner-lab/base.yaml](../infra/aws-academy/learner-lab/base.yaml)과 [learner-lab/compute.yaml](../infra/aws-academy/learner-lab/compute.yaml)에 반영했다. 2026-12-10에 작성하고 2026-12-11에 첫 배포 흐름을 보완했다. cfn-lint와 로컬 리허설을 거쳐 2026-12-11에 랩에서 생성했다(9절 진행 상태). 단, WebSocket API·Lambda·EventBridge Scheduler는 앱 코드가 생긴 뒤(9절 5·6단계) 추가한다. 기존 `stack.yaml`은 Cloud Architecting 샌드박스용으로 남겨 둔다.
 
 | 기존 | Learner Lab 변경 |
 | --- | --- |
@@ -478,9 +478,9 @@ aws cloudformation wait stack-create-complete --stack-name yeonieum-compute
 
 ### 알려진 한계
 
-- 업로드·다운로드는 아직 API가 중계한다. 따라서 **10 MB를 넘는 파일은 API Gateway에서 거절된다.** 6.2의 Presigned 전환(9절 3단계) 전까지는 작은 가상 파일로만 시연한다.
+- 일반 자료의 업로드·다운로드는 2026-12-15에 S3 Presigned 방식으로 바꿨다(9절 3단계). **예산 증빙(multipart)은 아직 API가 중계하므로 10 MB를 넘으면 API Gateway에서 거절된다.**
 - 공식 일정 Lambda가 없어 임시로 EC2 앱이 학사일정 캐시를 갱신한다(`YEONIEUM_EXTERNAL_SYNC=1`, 9절 6단계). 공휴일은 공공데이터포털 인증키가 없어 연결 대기다.
-- 자료 알림의 SNS → SQS `notify` 경로는 랩에 반영했고 SQS 수신까지 확인했다. 실제 자료 등록으로 SNS 발행을 확인하는 일은 다음 세션에 남았다(9절 4단계). 활동 로그 큐와 채팅 테이블은 아직 사용하는 앱 코드가 없다.
+- 자료 알림의 SNS → SQS 경로와 활동 로그 소비자(Lambda)는 2026-12-15에 실제 자료 등록으로 확인했다(9절 4단계). 채팅 테이블은 아직 사용하는 앱 코드가 없다.
 - 컨테이너 로그는 EC2 로컬 Docker 로그다. CloudWatch Logs 전송(`awslogs`)은 후속이다. API Gateway 접근 로그만 CloudWatch에 14일 보존된다.
 - 세션이 끝나면 EC2가 정지되고, 그룹이 이를 비정상으로 보고 교체한다. 2026-12-11에 관측한 기록:
   - 세션이 꺼져 있던 07:16~07:32 UTC에 교체 실행이 `Client.InternalError`로 5회 실패했다.
