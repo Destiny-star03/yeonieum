@@ -1,6 +1,6 @@
 # AWS Academy 샌드박스 배포
 
-> **Learner Lab 사용 시**: Learner Lab에는 CloudFront·Cognito가 허용 목록에 없다. API Gateway 진입, 전용 VPC, 스택 분리 등 변경 사항은 [AWS Learner Lab 3계층 설계안](AWS_LEARNER_LAB_ARCHITECTURE.md)(P, 미검증)을 먼저 따른다.
+> **Learner Lab 사용 시**: Learner Lab에서는 CloudFront를 쓸 수 없다(랩에서 거부 확인). API Gateway 진입, 전용 VPC, 스택 분리 등 변경 사항은 [AWS Learner Lab 3계층 설계안](AWS_LEARNER_LAB_ARCHITECTURE.md)(2026-12 랩 확인)을 먼저 따른다.
 
 연이음의 AWS Academy Cloud Architecting 샌드박스는 랩이 배정한 리전을 사용한다. CloudFront의 기본 HTTPS 주소로 접속하면 VPC 원본인 내부 Application Load Balancer(ALB)가 Caddy 웹과 FastAPI를 실행하는 EC2로 요청을 전달한다. EC2 Auto Scaling 그룹은 Amazon Linux `t3.small`을 1~2대 운영한다. RDS PostgreSQL `db.t3.micro` Single-AZ에 계정과 업무 데이터를 저장한다. 비공개 S3에는 자료와 회계 증빙, DynamoDB에는 공식 일정 캐시를 저장한다.
 
