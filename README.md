@@ -66,14 +66,14 @@ AWS Academy **Learner Lab**에 3계층 구조로 배포하고, 아래 결과를 
 
 시연 영상은 아래 여섯 기능을 순서대로 보여 줍니다. 화면은 모두 가상 계정과 가상 자료입니다.
 
-| 기능 | 내용 | 화면 |
-| --- | --- | --- |
-| 조직·권한 | 담당 선생님 → 단체 대표 → 하위 담당자 순서로 역할과 임기를 부여합니다. 임기가 끝나도 자료는 단체에 남습니다. | [보기](docs/presentation/screenshots/feature-roles.png) |
-| 캘린더 | 단체 일정과 반복 일정을 관리하고, 학교 학사일정을 읽기 전용으로 자동 반영합니다. | [보기](docs/presentation/screenshots/feature-calendar.png) |
-| 자료실 | 연도 → 단체 → 폴더 순서로 자료를 정리합니다. 개인 보관과 단체 공유를 나누고 버전을 남깁니다. | [보기](docs/presentation/screenshots/feature-library.png) |
-| AI 자료 찾기 | 질문한 사람이 지금 열람할 수 있는 자료만 찾아 요약합니다. 영수증과 개인정보는 요약하지 않습니다. | [보기](docs/presentation/screenshots/feature-ai.png) |
-| 인수인계 | 다음 임원에게 업무·자료를 메일처럼 보내고, 받은 사람의 확인을 기록합니다. | [보기](docs/presentation/screenshots/feature-handover.png) |
-| 예산·정산 | 단체별 연간·행사 예산, 실제 지출과 증빙, 잔액, 선생님의 전체 정산을 관리합니다. | [보기](docs/presentation/screenshots/feature-budget.png) |
+| 기능 (누르면 화면) | 내용 |
+| --- | --- |
+| [조직·권한](docs/presentation/screenshots/feature-roles.png) | 담당 선생님 → 단체 대표 → 하위 담당자 순서로 역할과 임기를 부여합니다. 임기가 끝나도 자료는 단체에 남습니다. |
+| [캘린더](docs/presentation/screenshots/feature-calendar.png) | 단체 일정과 반복 일정을 관리하고, 학교 학사일정을 읽기 전용으로 자동 반영합니다. |
+| [자료실](docs/presentation/screenshots/feature-library.png) | 연도 → 단체 → 폴더 순서로 자료를 정리합니다. 개인 보관과 단체 공유를 나누고 버전을 남깁니다. |
+| [AI 자료 찾기](docs/presentation/screenshots/feature-ai.png) | 질문한 사람이 지금 열람할 수 있는 자료만 찾아 요약합니다. 영수증과 개인정보는 요약하지 않습니다. |
+| [인수인계](docs/presentation/screenshots/feature-handover.png) | 다음 임원에게 업무·자료를 메일처럼 보내고, 받은 사람의 확인을 기록합니다. |
+| [예산·정산](docs/presentation/screenshots/feature-budget.png) | 단체별 연간·행사 예산, 실제 지출과 증빙, 잔액, 선생님의 전체 정산을 관리합니다. |
 
 **권한은 매 요청마다 서버가 판단합니다.** 화면에서 버튼을 숨기는 것과 별개로, 모든 API와 파일 링크 발급에서 조직 범위, 현재 역할·임기, 자료 상태를 DB에서 다시 확인합니다. 다른 단체 계정이 자료 링크를 요청하면 404를 받습니다.
 
